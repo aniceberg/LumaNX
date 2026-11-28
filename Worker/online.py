@@ -294,6 +294,82 @@ def seed_pipelines(c, game_id, folder):
     partial = Path(str(folder)+'.partial'); shutil.rmtree(partial,ignore_errors=True)
     clone_tree(source,partial); partial.rename(folder)
 
+# Nextendo's server addresses are published as DNS names and can move (wiki.nextendo.network/developers,
+# "Connecting an emulator"): look them up at each launch and keep the last good answer. network-config
+# (passed by LumaNX as `nextendoNetwork`) may name other hosts, list NPLN host names and give the CA.
+ADDRESS_NAMES = {'server': 'nex.nextendo.network', 'nat': 'nat.nextendo.network'}
+
+def _public_ipv4(text):
+    import ipaddress
+    try: address = ipaddress.IPv4Address(text)
+    except ValueError: return None
+    return None if address.is_private or address.is_loopback or address.is_multicast or address.is_unspecified or address.is_reserved else str(address)
+
+def _lookup(name, timeout=5):
+    import concurrent.futures, socket
+    pool = concurrent.futures.ThreadPoolExecutor(1)
+    try: return _public_ipv4(pool.submit(socket.gethostbyname, name).result(timeout))
+    except Exception: return None
+    finally: pool.shutdown(wait=False)
+
+def current_addresses(c, network):
+    """role -> IPv4; a failed lookup keeps the last good one (online/addresses.json)."""
+    import re
+    names = dict(ADDRESS_NAMES)
+    for role, key in (('server', 'serverHost'), ('nat', 'natHost')):
+        name = str(network.get(key) or '').lower()
+        if re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)*\.nextendo\.network', name): names[role] = name
+    cache = c.private/'online/addresses.json'; saved = read(cache, {}) if cache.is_file() else {}
+    found = {role: _lookup(name) or _public_ipv4(str(saved.get(role, ''))) for role, name in names.items()}
+    if all(found.values()) and found != saved:
+        from core import atomic
+        cache.parent.mkdir(parents=True, exist_ok=True); atomic(cache, found)
+    return found
+
+def _pem_to_der(text):
+    import base64, re
+    match = re.search(r'-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END CERTIFICATE-----', text or '')
+    return base64.b64decode(re.sub(r'\s', '', match[1]), validate=True) if match else None
+
+def launch_profile(c, runtime, game_id):
+    """A launch-time copy of the build's routes with current addresses and network-config's NPLN hosts."""
+    import hashlib, re
+    source = Path(runtime)/'online'; manifest = read(source/'manifest.json', {})
+    built = manifest.get('addresses') or {}
+    network = c.r.get('nextendoNetwork') if isinstance(c.r.get('nextendoNetwork'), dict) else {}
+    current = current_addresses(c, network)
+    replace = {built[role]: current[role] for role in ('server', 'nat') if built.get(role) and current.get(role) and built[role] != current[role]}
+    lines = (source/'routes.tsv').read_text().splitlines()
+    if not lines or not lines[0].startswith('NXNEXTENDO_ROUTES_'): raise ValueError('routes')
+    out, hosts = [lines[0]], set()
+    for line in lines[1:]:
+        fields = line.split('\t')
+        if len(fields) == 6 and fields[2] in replace: fields[2] = replace[fields[2]]
+        if len(fields) == 6: hosts.add((fields[0], fields[1]))
+        out.append('\t'.join(fields))
+    files = {p.name: p.read_bytes() for p in source.glob('*.der') if p.is_file() and not p.is_symlink()}
+    der = _pem_to_der(network.get('caPem'))
+    if der: files['network-config-ca.der'] = der
+    server = current.get('server') or built.get('server')
+    ca = 'network-config-ca.der' if der else 'npln-ca.der' if 'npln-ca.der' in files else 'provider-ca.der'
+    for host in network.get('nplnHosts') or []:
+        host = str(host).lower()
+        if server and len(out) < 120 and ('exact', host) not in hosts and re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', host):
+            out.append('\t'.join(['exact', host, server, '@host', ca, hashlib.sha256(files[ca]).hexdigest()])); hosts.add(('exact', host))
+    if not replace and len(out) == len(lines): return {}   # nothing changed: use the build's own profile
+    folder = c.private/'online/launch'/game_id.lower()
+    shutil.rmtree(folder, ignore_errors=True); folder.mkdir(parents=True, mode=0o700)
+    for name, data in files.items(): (folder/name).write_bytes(data); (folder/name).chmod(0o600)
+    (folder/'routes.tsv').write_text('\n'.join(out) + '\n'); (folder/'routes.tsv').chmod(0o600)
+    env = {'DM_NEXTENDO_ROUTES': str(folder/'routes.tsv')}
+    roots = Path(runtime)/ROOTS
+    if der and roots.is_file() and der not in [_pem_to_der('-----BEGIN CERTIFICATE-----' + block) for block in roots.read_text().split('-----BEGIN CERTIFICATE-----')[1:]]:
+        import base64
+        pem = '-----BEGIN CERTIFICATE-----\n' + '\n'.join(re.findall('.{1,64}', base64.b64encode(der).decode())) + '\n-----END CERTIFICATE-----\n'
+        (folder/ROOTS).write_text(roots.read_text() + pem); (folder/ROOTS).chmod(0o600)
+        env['DM_NEXTENDO_BUILTIN_CA'] = str(folder/ROOTS)
+    return env
+
 def runtime_env(c, runtime, game_id):
     # The online engine cannot open packaged libraries, so such a runtime would render nothing.
     chain=read(Path(runtime)/'manifest.json',{}).get('chain') or ''
@@ -308,6 +384,9 @@ def runtime_env(c, runtime, game_id):
     if not bundle.get('CFBundleShortVersionString'): raise Failure('Nextendo 运行文件不完整，请重新准备联机版本。')
     env = {'DM_NETWORK':MODE, 'DM_NEXTENDO_ROUTES':str(routes)}
     if (Path(runtime)/ROOTS).is_file(): env['DM_NEXTENDO_BUILTIN_CA'] = str(Path(runtime)/ROOTS)
+    try: env.update(launch_profile(c, runtime, game_id))
+    except (OSError, ValueError) as error:   # the build's own routes and roots still work
+        print(f'Nextendo launch profile unavailable ({type(error).__name__}); using the build routes', file=sys.stderr)
     # Opt-in diagnostics: result codes and counters only, never names, tokens or traffic.
     if (c.private/'online/trace').is_file(): env.update(DM_ACCOUNT_TRACE='1', DM_SSL_TRACE='1', DM_NET_TRACE='1')
     version = read(Path(runtime)/'manifest.json',{}).get('version','')

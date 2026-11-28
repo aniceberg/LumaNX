@@ -243,6 +243,60 @@ class NextendoRootsTests(unittest.TestCase):
             env=online.runtime_env(c,stage,'0400C3F00006E000')
             self.assertEqual(env['DM_NEXTENDO_BUILTIN_CA'],str(stage/online.ROOTS))
 
+class LaunchProfileTests(unittest.TestCase):
+    """Current server addresses and network-config hosts at launch (wiki.nextendo.network/developers)."""
+    ROUTES=('NXNEXTENDO_ROUTES_2\nlabel\tnncs2-*.n.n.srv.nintendo.net\t5.5.5.5\t-\t-\t-\n'
+            'suffix\tnintendo.net\t1.1.1.1\t@host\tprovider-ca.der\t'+'a'*64+'\n')
+    def runtime(self,root,addresses=True):
+        import json
+        rt=root/'rt';(rt/'online').mkdir(parents=True)
+        (rt/'online/routes.tsv').write_text(self.ROUTES);(rt/'online/provider-ca.der').write_bytes(b'der')
+        (rt/'online/manifest.json').write_text(json.dumps({'addresses':{'server':'1.1.1.1','nat':'5.5.5.5'}} if addresses else {}))
+        return rt
+    def context(self,root,network=None):
+        r=dict(operation='launch',privateRoot=str(root/'private'),library=str(root/'library'),network='nextendo')
+        if network is not None: r['nextendoNetwork']=network
+        return Context(r)
+
+    def test_current_addresses_replace_the_build_time_ones(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);rt=self.runtime(root)
+            with patch('online._lookup',side_effect=lambda name:{'nex.nextendo.network':'51.0.0.1','nat.nextendo.network':'164.0.0.2'}[name]):
+                env=online.launch_profile(self.context(root),rt,GAME)
+            text=Path(env['DM_NEXTENDO_ROUTES']).read_text()
+            self.assertIn('\t51.0.0.1\t@host',text);self.assertIn('\t164.0.0.2\t-',text);self.assertNotIn('1.1.1.1',text)
+            self.assertEqual((Path(env['DM_NEXTENDO_ROUTES']).parent/'provider-ca.der').read_bytes(),b'der')
+
+    def test_failed_lookup_keeps_the_last_good_address_and_unchanged_routes_use_the_build(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);rt=self.runtime(root);c=self.context(root)
+            with patch('online._lookup',side_effect=lambda name:'51.0.0.1' if name.startswith('nex.') else '164.0.0.2'): online.current_addresses(c,{})
+            with patch('online._lookup',return_value=None): self.assertEqual(online.current_addresses(c,{}),{'server':'51.0.0.1','nat':'164.0.0.2'})
+            with patch('online._lookup',side_effect=lambda name:'1.1.1.1' if name.startswith('nex.') else '5.5.5.5'):
+                self.assertEqual(online.launch_profile(c,rt,GAME),{})
+
+    def test_network_config_hosts_get_routes_with_its_ca_and_only_nextendo_names_are_used(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);rt=self.runtime(root)
+            pem=(ROOT/'Worker/nextendo-roots.pem').read_text().split('-----END CERTIFICATE-----')[0]+'-----END CERTIFICATE-----\n'
+            network={'serverHost':'evil.example.com','nplnHosts':['t-12f3952d-lp1.lp1.t.npln.srv.nintendo.net','bad host'],'caPem':pem}
+            seen=[]
+            def lookup(name): seen.append(name); return '51.0.0.1' if name.startswith('nex.') else '164.0.0.2'
+            with patch('online._lookup',side_effect=lookup): env=online.launch_profile(self.context(root,network),rt,GAME)
+            self.assertNotIn('evil.example.com',seen)
+            text=Path(env['DM_NEXTENDO_ROUTES']).read_text()
+            self.assertIn('exact\tt-12f3952d-lp1.lp1.t.npln.srv.nintendo.net\t51.0.0.1\t@host\tnetwork-config-ca.der',text)
+            self.assertNotIn('bad host',text)
+
+    def test_runtime_env_falls_back_to_build_routes_when_the_profile_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);rt=self.runtime(root,addresses=False)
+            (rt/'Info.plist').write_bytes(__import__('plistlib').dumps({'CFBundleShortVersionString':'1.0.0'}))
+            atomic(rt/'manifest.json',{'version':'1.0.0'})
+            with patch('online.launch_profile',side_effect=OSError('x')),redirect_stdout(StringIO()):
+                with patch('sys.stderr',StringIO()): env=online.runtime_env(self.context(root),rt,GAME)
+            self.assertEqual(env['DM_NEXTENDO_ROUTES'],str(rt/'online/routes.tsv'))
+
 class CredentialStreamTests(unittest.TestCase):
     """LumaNX sends NXCRED1 frames; hosts built before renewal still get one credential and end of file."""
     def stream(self,*credentials):

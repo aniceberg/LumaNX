@@ -102,6 +102,19 @@ private actor LeaseState {
         XCTAssertEqual(store.count(),0)
     }
 
+    func testNetworkConfigurationKeepsOnlyWellFormedPublicFields() async throws {
+        let store=RenewalStore(session(accessExpired:false,proofExpired:false))
+        let body: [String:Any] = ["server_host":"nex.nextendo.network","nat_host":"bad host",
+            "npln":["nextrupees":["hosts":["t-12f3952d-lp1.lp1.t.npln.srv.nintendo.net","nextrupees-ugc.npln.srv.nintendo.net","not a host"],"port":443]],
+            "ca_pem":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"]
+        let config=try await service(store,RenewalHTTP([try response(body)])).verifyDeveloperNetworkConfiguration()
+        XCTAssertEqual(config.serverHost,"nex.nextendo.network")
+        XCTAssertNil(config.natHost)
+        XCTAssertEqual(config.nplnHosts,["nextrupees-ugc.npln.srv.nintendo.net","t-12f3952d-lp1.lp1.t.npln.srv.nintendo.net"])
+        XCTAssertNotNil(config.caPEM)
+        XCTAssertNil(config.request["natHost"])
+    }
+
     func testNetworkConfigurationRefusesUnauthorizedApplication() async throws {
         let store=RenewalStore(session(accessExpired:false,proofExpired:false))
         let http=RenewalHTTP([try response(["error":"OAuth required"],status:401)])

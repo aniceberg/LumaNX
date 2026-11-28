@@ -262,10 +262,10 @@ index 0000000..56acea0
 +}
 diff --git a/dm/host/account_trace.h b/dm/host/account_trace.h
 new file mode 100644
-index 0000000..e5d8758
+index 0000000..9dbf5f1
 --- /dev/null
 +++ b/dm/host/account_trace.h
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,36 @@
 +// Opt-in metadata only: no account values, network addresses or guest pointers.
 +#pragma once
 +#include <stdint.h>
@@ -300,6 +300,8 @@ index 0000000..e5d8758
 +                                          dm_nextendo_credential_diagnostic diagnostic);
 +// Closed operation names and numeric HTTP status only; 0 means no final status.
 +void dm_account_trace_api(dm_account_trace_api_operation operation, unsigned http_status);
++// Every call of a traced account or NSD hook, with its result code; a closed operation name, no values.
++uint32_t dm_account_trace_call(const char *operation, uint32_t result);
 diff --git a/dm/host/discovery_protocol.h b/dm/host/discovery_protocol.h
 new file mode 100644
 index 0000000..2361136
@@ -551,7 +553,7 @@ index eb08b0e..58304fc 100644
  int dm_opmode(void);
  void dm_set_opmode(int m);          // On change, push notification 30 / 31 according to the switches the game has turned on
 diff --git a/dm/host/hle_account.c b/dm/host/hle_account.c
-index d212e07..173f6d2 100644
+index d212e07..7688431 100644
 --- a/dm/host/hle_account.c
 +++ b/dm/host/hle_account.c
 @@ -1,8 +1,14 @@
@@ -583,7 +585,7 @@ index d212e07..173f6d2 100644
  
  // The SDK's third handle word owns a session. Give each open a unique token:
  // copied/stale/foreign handles must not close a different open of the same UID.
-@@ -110,34 +121,37 @@ HLE_FORCE("_ZN2nn7account9GetUserIdEPNS0_3UidERKNS0_10UserHandleE", "gets the Ui
+@@ -110,47 +121,50 @@ HLE_FORCE("_ZN2nn7account9GetUserIdEPNS0_3UidERKNS0_10UserHandleE", "gets the Ui
      // word. The game's own handles (third word 2 or 8) must continue to work.
      out->v[0] = h->v[0]; out->v[1] = h->v[1]; return RES_OK;
  }
@@ -603,16 +605,19 @@ index d212e07..173f6d2 100644
 -HLE_FORCE("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "network service account, out of scope; cut", Result, h_acc_GetNsaId, void *id, const UserHandle *h) { (void)id; (void)h; return RES_FAIL; }
 -HLE_FORCE("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) {
 -    (void)buf; (void)sz; (void)h; if (n) *n = 0; return RES_FAIL;
+-}
+-HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return RES_FAIL; }
 +// ---------- Online accounts: a real Nextendo credential, scoped to the local user ----------
-+HLE_FORCE_WAIT("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "network service account requires the user's actual unexpired Nextendo NEX proof", Result, h_acc_EnsureNsa, const UserHandle *h) { return online_user(h) ? dm_nextendo_account_ensure() : dm_account_trace_return(DM_ACCOUNT_RETURN_ENSURE,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE); }
-+HLE_FORCE_WAIT("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "real provider PID or required server-reported BAAS identity", Result, h_acc_GetNsaId, uint64_t *id, const UserHandle *h) { if (id) *id = 0; return online_user(h) ? dm_nextendo_account_id(id) : dm_account_trace_return(DM_ACCOUNT_RETURN_ID,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE); }
++HLE_FORCE_WAIT("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "network service account requires the user's actual unexpired Nextendo NEX proof", Result, h_acc_EnsureNsa, const UserHandle *h) { return dm_account_trace_call("nsa.ensure",(uint32_t)(online_user(h) ? dm_nextendo_account_ensure() : dm_account_trace_return(DM_ACCOUNT_RETURN_ENSURE,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE))); }
++HLE_FORCE_WAIT("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "real provider PID or required server-reported BAAS identity", Result, h_acc_GetNsaId, uint64_t *id, const UserHandle *h) { if (id) *id = 0; return dm_account_trace_call("nsa.id",(uint32_t)(online_user(h) ? dm_nextendo_account_id(id) : dm_account_trace_return(DM_ACCOUNT_RETURN_ID,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE))); }
 +HLE_FORCE_WAIT("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "real NEX proof in the native game's cached account token", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) {
-+    if (n) *n = 0; return online_user(h) ? dm_nextendo_account_load_token(n, buf, sz) : dm_account_trace_return(DM_ACCOUNT_RETURN_TOKEN,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE);
- }
- HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return RES_FAIL; }
++    if (n) *n = 0; return dm_account_trace_call("nsa.token.load",(uint32_t)(online_user(h) ? dm_nextendo_account_load_token(n, buf, sz) : dm_account_trace_return(DM_ACCOUNT_RETURN_TOKEN,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE)));
++}
++HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return dm_account_trace_call("license.show",(uint32_t)(RES_FAIL)); }
  // The Nintendo Account's cached profile (birthday, country): no Nintendo Account is linked on the host, so loading fails and the game skips its getters (Big Brain Academy: Brain vs. Brain, main+0xab8bc)
  HLE_FORCE("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAccountInfoERKNS0_10UserHandleEPvm", "cached Nintendo Account info: none linked, fails", Result, h_acc_LoadNaInfo,
-           void *info, const UserHandle *h, void *buf, uint64_t sz) { (void)info; (void)h; (void)buf; (void)sz; return RES_FAIL; }
+-          void *info, const UserHandle *h, void *buf, uint64_t sz) { (void)info; (void)h; (void)buf; (void)sz; return RES_FAIL; }
++          void *info, const UserHandle *h, void *buf, uint64_t sz) { (void)info; (void)h; (void)buf; (void)sz; return dm_account_trace_call("na.info",(uint32_t)(RES_FAIL)); }
  
 -// AsyncContext / NintendoAccountAuthorizationRequestContext: no request is sent, the completion event fires immediately, and the result is always failure.
 -// AsyncContext is built by the SDK's own constructor, which is not taken over: it writes the class's vtable and nulls the IPC object pointer at +0x18, and sends
@@ -628,18 +633,35 @@ index d212e07..173f6d2 100644
 +// keys; only the SDK's own CreateSystemEvent callback creates the guest event.
 +HLE_FORCE_WAIT("_ZN2nn7account12AsyncContextC1Ev", "owned account async state", void, h_acc_AcCtor, void *self) { dm_nextendo_async_construct(self); }
 +HLE_FORCE_WAIT("_ZN2nn7account12AsyncContextC2Ev", "owned account async state", void, h_acc_AcCtor2, void *self) { dm_nextendo_async_construct(self); }
-+HLE_FORCE_WAIT("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", "cache the real Nextendo NEX game token and publish its actual completion result", Result, h_acc_EnsureTokAsync, void *ctx, const UserHandle *h) { return online_user(h) ? dm_nextendo_async_ensure(ctx) : dm_account_trace_return(DM_ACCOUNT_RETURN_ASYNC_ENSURE,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE); }
++HLE_FORCE_WAIT("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", "cache the real Nextendo NEX game token and publish its actual completion result", Result, h_acc_EnsureTokAsync, void *ctx, const UserHandle *h) { return dm_account_trace_call("nsa.token.ensure_async",(uint32_t)(online_user(h) ? dm_nextendo_async_ensure(ctx) : dm_account_trace_return(DM_ACCOUNT_RETURN_ASYNC_ENSURE,RES_FAIL,DM_ACCOUNT_STAGE_USER_HANDLE))); }
 +// This path invokes guest CreateSystemEvent, so it must retain the callback-capable
 +// HLE path. Credential reads and signing run only in the separate WAIT hooks.
 +HLE_FORCE("_ZN2nn7account12AsyncContext14GetSystemEventEPNS_2os11SystemEventE", "account completion event with a checked kernel-event lifetime", Result, h_acc_AcGetEv, void *self, void *ev) {
 +    uint64_t lifetime = dm_nextendo_async_lifetime(self); if (!ev || !lifetime) return RES_FAIL;
 +    hle_bind_system_event(ev, 0); return dm_nextendo_async_attach(self, lifetime, hle_system_event_binding(ev));
 +}
-+HLE_FORCE_WAIT("_ZN2nn7account12AsyncContext9GetResultEv", "actual completed account request result", Result, h_acc_AcGetRes, void *self) { return dm_nextendo_async_result(self); }
-+HLE_FORCE_WAIT("_ZNK2nn7account12AsyncContext9GetResultEv", "actual completed account request result, SDK 19 const overload", Result, h_acc_AcGetResConst, void *self) { return dm_nextendo_async_result(self); }
++HLE_FORCE_WAIT("_ZN2nn7account12AsyncContext9GetResultEv", "actual completed account request result", Result, h_acc_AcGetRes, void *self) { return dm_account_trace_call("async.result",(uint32_t)(dm_nextendo_async_result(self))); }
++HLE_FORCE_WAIT("_ZNK2nn7account12AsyncContext9GetResultEv", "actual completed account request result, SDK 19 const overload", Result, h_acc_AcGetResConst, void *self) { return dm_account_trace_call("async.result",(uint32_t)(dm_nextendo_async_result(self))); }
  HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContextC1Ev", "Nintendo Account authorization, out of scope; the constructor writes no memory", void, h_acc_NaCtor, void *self) { (void)self; }
  HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContextD1Ev", "Nintendo Account authorization, out of scope", void, h_acc_NaDtor, void *self) { (void)self; }
  HLE_FORCE("_ZN2nn7account41CreateNintendoAccountAuthorizationRequestEPNS0_42NintendoAccountAuthorizationRequestContextERKNS0_10UserHandleERKNS0_45NintendoAccountAuthorizationRequestParametersEPvm",
+           "Nintendo Account authorization, out of scope; cut", Result, h_acc_NaCreate, void *ctx, const UserHandle *h, const void *prm, void *buf, uint64_t sz) {
+-    (void)ctx; (void)h; (void)prm; (void)buf; (void)sz; return RES_FAIL;
++    (void)ctx; (void)h; (void)prm; (void)buf; (void)sz; return dm_account_trace_call("na.authorize.create",(uint32_t)(RES_FAIL));
+ }
+ HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContext14GetSystemEventEPNS_2os11SystemEventE", "authorization completion event; fires immediately", Result, h_acc_NaGetEv, void *self, void *ev) { (void)self; hle_signal_system_event(ev); return RES_OK; }
+-HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContext34GetResultWithInteractionIfRequiredEv", "authorization result; always fails", Result, h_acc_NaGetRes, void *self) { (void)self; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContext34GetResultWithInteractionIfRequiredEv", "authorization result; always fails", Result, h_acc_NaGetRes, void *self) { (void)self; return dm_account_trace_call("na.authorize.result",(uint32_t)(RES_FAIL)); }
+ HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContext10GetIdTokenEPmPcm", "authorization token; always fails", Result, h_acc_NaGetTok, void *self, uint64_t *n, char *buf, uint64_t sz) {
+-    (void)self; (void)buf; (void)sz; if (n) *n = 0; return RES_FAIL;
++    (void)self; (void)buf; (void)sz; if (n) *n = 0; return dm_account_trace_call("na.authorize.id_token",(uint32_t)(RES_FAIL));
+ }
+ HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContext20GetAuthorizationCodeEPmPcm", "authorization code; always fails", Result, h_acc_NaGetCode, void *self, uint64_t *n, char *buf, uint64_t sz) {
+-    (void)self; (void)buf; (void)sz; if (n) *n = 0; return RES_FAIL;
++    (void)self; (void)buf; (void)sz; if (n) *n = 0; return dm_account_trace_call("na.authorize.code",(uint32_t)(RES_FAIL));
+ }
+ HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContext8GetStateEPmPcm", "authorization state string; always fails", Result, h_acc_NaGetState, void *self, uint64_t *n, char *buf, uint64_t sz) {
+     (void)self; (void)buf; (void)sz; if (n) *n = 0; return RES_FAIL;
 @@ -165,24 +179,6 @@ HLE_FORCE("_ZN2nn7account16GetUserExistenceEPbRKNS0_3UidE", "whether the UID is
  HLE_FORCE("_ZN2nn7account15ShowUserCreatorEv", "native user creation, persisted before returning", Result, h_acc_ShowCreator, void) { DM_APPLET("user creator"); Uid uid; return show_selector(&uid, NULL, 1); }
  // Every user on a console has a profile image, a 256x256 JPEG, and games decode it without checking the Result: Burnout Paradise Remastered handed the empty buffer of a failed load to
@@ -671,10 +693,10 @@ index d212e07..173f6d2 100644
  HLE_FORCE("_ZN2nn7account28DeleteSaveDataThumbnailImageERKNS0_3UidE", "save-data thumbnail; the host keeps none", Result, h_acc_DeleteThumb, const Uid *uid) { (void)uid; return RES_OK; }
 -HLE_FORCE("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE", "network service account, out of scope; always unavailable", Result, h_acc_NsaAvail, uint8_t *out, const UserHandle *h) { (void)h; *out = 0; return RES_OK; }
 +HLE_FORCE_WAIT("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE", "only a coherent unexpired Nextendo NEX credential enables the local user's NSA", Result, h_acc_NsaAvail, uint8_t *out, const UserHandle *h) {
-+    if (!out) { dm_account_trace_available(RES_FAIL, -1, -1); return RES_FAIL; }
++    if (!out) { dm_account_trace_available(RES_FAIL, -1, -1); return dm_account_trace_call("nsa.available",(uint32_t)(RES_FAIL)); }
 +    *out = 0; int valid = online_user(h);
 +    Result result = valid ? dm_nextendo_account_available(out) : RES_FAIL;
-+    dm_account_trace_available(result, valid, *out != 0); return result;
++    dm_account_trace_available(result, valid, *out != 0); return dm_account_trace_call("nsa.available",(uint32_t)(result));
 +}
 +HLE_FORCE_WAIT("_ZN2nn7account12AsyncContext6CancelEv", "cancel an account request without publishing a late success", Result, h_acc_AcCancel, void *self) { return dm_nextendo_async_cancel(self); }
 +HLE_FORCE_WAIT("_ZN2nn7account12AsyncContext7HasDoneEPb", "actual account request completion", Result, h_acc_AcHasDone, void *self, uint8_t *done) { return dm_nextendo_async_done(self, done); }
@@ -705,12 +727,13 @@ index d212e07..173f6d2 100644
 -HLE_FORCE("_ZN2nn7account12AsyncContextaSEOS1_", "async context move assignment; the object holds no host state", void *, h_acc_AcMove, void *self, void *other) { (void)other; return self; }
 diff --git a/dm/host/hle_account_trace.c b/dm/host/hle_account_trace.c
 new file mode 100644
-index 0000000..8252d1f
+index 0000000..8e92119
 --- /dev/null
 +++ b/dm/host/hle_account_trace.c
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,101 @@
 +#include "account_trace.h"
 +#include <errno.h>
++#include <pthread.h>
 +#include <stdatomic.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -790,6 +813,24 @@ index 0000000..8252d1f
 +            fprintf(stderr,"[account-trace] op=%s http_status=%u\n",names[operation],status);
 +    }
 +    errno=saved;
++}
++
++uint32_t dm_account_trace_call(const char *operation, uint32_t result) {
++    // Each operation is printed the first time and again whenever its result changes, so a polled call
++    // cannot use up the budget; operation names are string literals, so their addresses identify them.
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static struct { const char *operation; uint32_t result; } seen[256]; static unsigned used, printed;
++    const char *flag = getenv("DM_ACCOUNT_TRACE");
++    if (!flag || strcmp(flag, "1")) return result;
++    int saved = errno, print = 0;
++    pthread_mutex_lock(&lock);
++    unsigned i = 0; while (i < used && seen[i].operation != operation) i++;
++    if (i == used && used < 256) { seen[used].operation = operation; seen[used].result = ~result; used++; }
++    if (i < used && seen[i].result != result && printed < 4000) { seen[i].result = result; printed++; print = 1; }
++    pthread_mutex_unlock(&lock);
++    if (print) fprintf(stderr, "[account-trace] op=call.%s result=0x%x\n", operation, result);
++    errno = saved;
++    return result;
 +}
 diff --git a/dm/host/hle_bcat.c b/dm/host/hle_bcat.c
 new file mode 100644
@@ -1417,11 +1458,12 @@ index 0000000..ee74e9c
 +    }
 +}
 diff --git a/dm/host/hle_friends.c b/dm/host/hle_friends.c
-index 4003a4b..28ee949 100644
+index 4003a4b..6583b39 100644
 --- a/dm/host/hle_friends.c
 +++ b/dm/host/hle_friends.c
-@@ -1,25 +1,64 @@
+@@ -1,96 +1,155 @@
 -// nn::friends (friends / presence / invitations, out of scope): every interface that connects to the friends service is cut to "unavailable".
++#include "account_trace.h"
 +// nn::friends: local play-history key creation uses the player's imported
 +// firmware keyring. Explicit Nextendo mode can read real friends/presence and
 +// publish the game's own presence field; invitations/profile requests remain open.
@@ -1451,14 +1493,14 @@ index 4003a4b..28ee949 100644
 +HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContextD1Ev", "release friends request state", void, h_fr_AcDtor, void *self) { dm_nextendo_async_destroy(self); }
 +HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContextD2Ev", "release friends request state", void, h_fr_AcDtor2, void *self) { dm_nextendo_async_destroy(self); }
 +HLE_FORCE("_ZN2nn7friends12AsyncContext14GetSystemEventEPNS_2os11SystemEventE", "actual friends request completion event", Result, h_fr_AcGetEv, void *self, void *ev) {
-+    uint64_t lifetime=dm_nextendo_async_lifetime(self); if (!ev || !lifetime) return RES_FAIL;
-+    hle_bind_system_event(ev,0); return dm_nextendo_async_attach(self,lifetime,hle_system_event_binding(ev));
++    uint64_t lifetime=dm_nextendo_async_lifetime(self); if (!ev || !lifetime) return dm_account_trace_call("friends.AcGetEv",(uint32_t)(RES_FAIL));
++    hle_bind_system_event(ev,0); return dm_account_trace_call("friends.AcGetEv",(uint32_t)(dm_nextendo_async_attach(self,lifetime,hle_system_event_binding(ev))));
 +}
-+HLE_FORCE_WAIT("_ZNK2nn7friends12AsyncContext9GetResultEv", "actual friends request result", Result, h_fr_AcResult, const void *self) { return dm_nextendo_async_result((void *)self); }
-+HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContext9GetResultEv", "actual friends request result", Result, h_fr_AcResultMutable, void *self) { return dm_nextendo_async_result(self); }
-+HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContext7HasDoneEPb", "actual friends request completion", Result, h_fr_AcHasDone, void *self,uint8_t *done) { return dm_nextendo_async_done(self,done); }
-+HLE_FORCE_WAIT("_ZNK2nn7friends12AsyncContext7HasDoneEPb", "actual friends request completion", Result, h_fr_AcHasDoneConst, void *self,uint8_t *done) { return dm_nextendo_async_done(self,done); }
-+HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContext6CancelEv", "cancel a friends request without publishing a late result", Result, h_fr_AcCancel, void *self) { return dm_nextendo_async_cancel(self); }
++HLE_FORCE_WAIT("_ZNK2nn7friends12AsyncContext9GetResultEv", "actual friends request result", Result, h_fr_AcResult, const void *self) { return dm_account_trace_call("friends.AcResult",(uint32_t)(dm_nextendo_async_result((void *)self))); }
++HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContext9GetResultEv", "actual friends request result", Result, h_fr_AcResultMutable, void *self) { return dm_account_trace_call("friends.AcResultMutable",(uint32_t)(dm_nextendo_async_result(self))); }
++HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContext7HasDoneEPb", "actual friends request completion", Result, h_fr_AcHasDone, void *self,uint8_t *done) { return dm_account_trace_call("friends.AcHasDone",(uint32_t)(dm_nextendo_async_done(self,done))); }
++HLE_FORCE_WAIT("_ZNK2nn7friends12AsyncContext7HasDoneEPb", "actual friends request completion", Result, h_fr_AcHasDoneConst, void *self,uint8_t *done) { return dm_account_trace_call("friends.AcHasDoneConst",(uint32_t)(dm_nextendo_async_done(self,done))); }
++HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContext6CancelEv", "cancel a friends request without publishing a late result", Result, h_fr_AcCancel, void *self) { return dm_account_trace_call("friends.AcCancel",(uint32_t)(dm_nextendo_async_cancel(self))); }
 +HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContextaSEOS1_", "move friends request state and its event lifetime", void *, h_fr_AcMove,void *self,void *other) { return dm_nextendo_async_move(self,other); }
 +HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContextC1EOS1_", "move-construct friends request state", void, h_fr_AcMoveCtor,void *self,void *other) { dm_nextendo_async_move(self,other); }
 +HLE_FORCE_WAIT("_ZN2nn7friends12AsyncContextC2EOS1_", "move-construct friends request state", void, h_fr_AcMoveCtor2,void *self,void *other) { dm_nextendo_async_move(self,other); }
@@ -1468,46 +1510,64 @@ index 4003a4b..28ee949 100644
 +    dm_nextendo_async_destroy(self); void (*release)(void *)=(void (*)(void *))guest_sym("_ZdlPv");
 +    if (release) release(self); else LOG("[RED] friends: guest operator delete unavailable for AsyncContext");
 +}
-+HLE_FORCE_WAIT("_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE", "availability follows the real provider friend snapshot", Result, h_fr_ListAvail, uint8_t *out,const void *uid) { return dm_nextendo_friends_available(out,uid); }
++HLE_FORCE_WAIT("_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE", "availability follows the real provider friend snapshot", Result, h_fr_ListAvail, uint8_t *out,const void *uid) { return dm_account_trace_call("friends.ListAvail",(uint32_t)(dm_nextendo_friends_available(out,uid))); }
 +HLE_FORCE_WAIT("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextERKNS_7account3UidE", "fetch the actual friend snapshot and publish its completion result", Result, h_fr_ListEnsure,void *ctx,const void *uid) {
-+    if (!dm_account_uid_exists(uid)) return RES_FAIL;
-+    return dm_nextendo_async_execute(ctx,dm_nextendo_friends_ensure,uid);
++    if (!dm_account_uid_exists(uid)) return dm_account_trace_call("friends.ListEnsure",(uint32_t)(RES_FAIL));
++    return dm_account_trace_call("friends.ListEnsure",(uint32_t)(dm_nextendo_async_execute(ctx,dm_nextendo_friends_ensure,uid)));
 +}
  // Lists / profiles / play history
 -HLE_FORCE("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendEiiRKNS0_12FriendFilterE", "friend list is empty (cut)", Result, h_fr_GetFriendList, int *count, void *out, int off, int n, const void *filt) {
 -    (void)out; (void)off; (void)n; (void)filt; if (count) *count = 0; return RES_FAIL;
 +HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendEiiRKNS0_12FriendFilterE", "real provider friend snapshot in the verified SDK object layout", Result, h_fr_GetFriendList, int *count, void *out, int off, int n, const void *filt) {
-+    return dm_nextendo_friends_list(count,out,NULL,off,n,filt,false);
++    return dm_account_trace_call("friends.GetFriendList",(uint32_t)(dm_nextendo_friends_list(count,out,NULL,off,n,filt,false)));
 +}
 +// The forms without a Uid act for the open local user. Splatoon 3 uses only these.
 +HLE_FORCE_WAIT("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextE", "fetch the actual friend snapshot for the open local user", Result, h_fr_ListEnsureNoUid, void *ctx) {
-+    uint8_t uid[16]; if (!dm_account_copy_uid(uid)) return RES_FAIL;
-+    return dm_nextendo_async_execute(ctx, dm_nextendo_friends_ensure, uid);
++    uint8_t uid[16]; if (!dm_account_copy_uid(uid)) return dm_account_trace_call("friends.ListEnsureNoUid",(uint32_t)(RES_FAIL));
++    return dm_account_trace_call("friends.ListEnsureNoUid",(uint32_t)(dm_nextendo_async_execute(ctx, dm_nextendo_friends_ensure, uid)));
  }
 -HLE_FORCE("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextE", "friend list (cut): the request fails at once", Result, h_fr_ListEnsureNoUid, void *ctx) { (void)ctx; return RES_FAIL; }
 -HLE_FORCE("_ZN2nn7friends27CheckFriendListAvailabilityEPb", "friend list unavailable (cut)", Result, h_fr_ListAvailNoUid, uint8_t *out) { if (out) *out = 0; return RES_OK; }
 +HLE_FORCE_WAIT("_ZN2nn7friends27CheckFriendListAvailabilityEPb", "availability follows the real provider friend snapshot of the open local user", Result, h_fr_ListAvailNoUid, uint8_t *out) {
-+    uint8_t uid[16]; if (!dm_account_copy_uid(uid)) return RES_FAIL;
-+    return dm_nextendo_friends_available(out, uid);
++    uint8_t uid[16]; if (!dm_account_copy_uid(uid)) return dm_account_trace_call("friends.ListAvailNoUid",(uint32_t)(RES_FAIL));
++    return dm_account_trace_call("friends.ListAvailNoUid",(uint32_t)(dm_nextendo_friends_available(out, uid)));
 +}
-+HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendERKNS_7account3UidEiiRKNS0_12FriendFilterE", "real provider friend snapshot for the selected local user", Result, h_fr_GetFriendListUid, int *count,void *out,const void *uid,int off,int n,const void *filter) { return dm_nextendo_friends_list(count,out,uid,off,n,filter,false); }
-+HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdEiiRKNS0_12FriendFilterE", "real provider friend identities", Result, h_fr_GetFriendIds,int *count,void *out,int off,int n,const void *filter) { return dm_nextendo_friends_list(count,out,NULL,off,n,filter,true); }
-+HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdERKNS2_3UidEiiRKNS0_12FriendFilterE", "real provider friend identities for the selected local user", Result, h_fr_GetFriendIdsUid,int *count,void *out,const void *uid,int off,int n,const void *filter) { return dm_nextendo_friends_list(count,out,uid,off,n,filter,true); }
++HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendERKNS_7account3UidEiiRKNS0_12FriendFilterE", "real provider friend snapshot for the selected local user", Result, h_fr_GetFriendListUid, int *count,void *out,const void *uid,int off,int n,const void *filter) { return dm_account_trace_call("friends.GetFriendListUid",(uint32_t)(dm_nextendo_friends_list(count,out,uid,off,n,filter,false))); }
++HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdEiiRKNS0_12FriendFilterE", "real provider friend identities", Result, h_fr_GetFriendIds,int *count,void *out,int off,int n,const void *filter) { return dm_account_trace_call("friends.GetFriendIds",(uint32_t)(dm_nextendo_friends_list(count,out,NULL,off,n,filter,true))); }
++HLE_FORCE_WAIT("_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdERKNS2_3UidEiiRKNS0_12FriendFilterE", "real provider friend identities for the selected local user", Result, h_fr_GetFriendIdsUid,int *count,void *out,const void *uid,int off,int n,const void *filter) { return dm_account_trace_call("friends.GetFriendIdsUid",(uint32_t)(dm_nextendo_friends_list(count,out,uid,off,n,filter,true))); }
  // Blocked users, SDK 4's overload without a Uid: an empty list and success. Dark Souls Remastered asks after the opening movie and turns a failure into an error for the error applet
  // (main+0x8ff9f0). The Uid overload below reports a failure, which DRAGON QUEST XI S takes as it is
  HLE_FORCE("_ZN2nn7friends18GetBlockedUserListEPiPNS_7account23NetworkServiceAccountIdEii", "blocked user list is empty (cut)", Result, h_fr_GetBlocked4, int *count, void *out, int off, int n) {
-@@ -37,11 +76,27 @@ HLE_FORCE("_ZN2nn7friends14GetProfileListEPNS0_12AsyncContextEPNS0_7ProfileERKNS
-           Result, h_fr_GetProfileList, void *ctx, void *out, const void *uid, const void *ids, int n) { (void)ctx; (void)out; (void)uid; (void)ids; (void)n; return RES_FAIL; }
+-    (void)out; (void)off; (void)n; if (count) *count = 0; return RES_OK;
++    (void)out; (void)off; (void)n; if (count) *count = 0; return dm_account_trace_call("friends.GetBlocked4",(uint32_t)(RES_OK));
+ }
+ // Blocked-user list availability (SUPER BOMBERMAN R 2 1.0.0 calls EnsureBlockedUserListAvailable(ctx) at the title screen, aborting 0xe15 when the SDK opens friend:u)
+-HLE_FORCE("_ZN2nn7friends30EnsureBlockedUserListAvailableEPNS0_12AsyncContextE", "blocked user list (cut): the request fails at once", Result, h_fr_BlockedEnsureNoUid, void *ctx) { (void)ctx; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7friends30EnsureBlockedUserListAvailableEPNS0_12AsyncContextE", "blocked user list (cut): the request fails at once", Result, h_fr_BlockedEnsureNoUid, void *ctx) { (void)ctx; return dm_account_trace_call("friends.BlockedEnsureNoUid",(uint32_t)(RES_FAIL)); }
+ HLE_FORCE("_ZN2nn7friends30EnsureBlockedUserListAvailableEPNS0_12AsyncContextERKNS_7account3UidE", "blocked user list (cut): the request fails at once",
+-          Result, h_fr_BlockedEnsure, void *ctx, const void *uid) { (void)ctx; (void)uid; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends32CheckBlockedUserListAvailabilityEPb", "blocked user list unavailable (cut)", Result, h_fr_BlockedAvailNoUid, uint8_t *out) { if (out) *out = 0; return RES_OK; }
++          Result, h_fr_BlockedEnsure, void *ctx, const void *uid) { (void)ctx; (void)uid; return dm_account_trace_call("friends.BlockedEnsure",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends32CheckBlockedUserListAvailabilityEPb", "blocked user list unavailable (cut)", Result, h_fr_BlockedAvailNoUid, uint8_t *out) { if (out) *out = 0; return dm_account_trace_call("friends.BlockedAvailNoUid",(uint32_t)(RES_OK)); }
+ HLE_FORCE("_ZN2nn7friends32CheckBlockedUserListAvailabilityEPbRKNS_7account3UidE", "blocked user list unavailable (cut)", Result, h_fr_BlockedAvail, uint8_t *out, const void *uid) {
+-    (void)uid; if (out) *out = 0; return RES_OK;
++    (void)uid; if (out) *out = 0; return dm_account_trace_call("friends.BlockedAvail",(uint32_t)(RES_OK));
+ }
+ HLE_FORCE("_ZN2nn7friends14GetProfileListEPNS0_12AsyncContextEPNS0_7ProfileERKNS_7account3UidEPKNS5_23NetworkServiceAccountIdEi", "profile query fails (cut)",
+-          Result, h_fr_GetProfileList, void *ctx, void *out, const void *uid, const void *ids, int n) { (void)ctx; (void)out; (void)uid; (void)ids; (void)n; return RES_FAIL; }
++          Result, h_fr_GetProfileList, void *ctx, void *out, const void *uid, const void *ids, int n) { (void)ctx; (void)out; (void)uid; (void)ids; (void)n; return dm_account_trace_call("friends.GetProfileList",(uint32_t)(RES_FAIL)); }
  HLE_FORCE("_ZN2nn7friends14GetProfileListEPNS0_12AsyncContextEPNS0_7ProfileEPKNS_7account23NetworkServiceAccountIdEi", "profile query fails (cut)",
-           Result, h_fr_GetProfileListNoUid, void *ctx, void *out, const void *ids, int n) { (void)ctx; (void)out; (void)ids; (void)n; return RES_FAIL; }
+-          Result, h_fr_GetProfileListNoUid, void *ctx, void *out, const void *ids, int n) { (void)ctx; (void)out; (void)ids; (void)n; return RES_FAIL; }
 -HLE_FORCE("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendERKNS_7account3UidEPKNS3_23NetworkServiceAccountIdEi", "friend info update fails (cut)",
 -          Result, h_fr_UpdateFriendInfo, void *f, const void *uid, const void *ids, int n) { (void)f; (void)uid; (void)ids; (void)n; return RES_FAIL; }
 -HLE_FORCE("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendEPKNS_7account23NetworkServiceAccountIdEi", "friend info update fails (cut)",
 -          Result, h_fr_UpdateFriendInfoNoUid, void *f, const void *ids, int n) { (void)f; (void)ids; (void)n; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends6Friend6UpdateEv", "friend info update fails (cut)", Result, h_fr_FriendUpdate, void *self) { (void)self; return RES_FAIL; }
++          Result, h_fr_GetProfileListNoUid, void *ctx, void *out, const void *ids, int n) { (void)ctx; (void)out; (void)ids; (void)n; return dm_account_trace_call("friends.GetProfileListNoUid",(uint32_t)(RES_FAIL)); }
 +HLE_FORCE_WAIT("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendEPKNS_7account23NetworkServiceAccountIdEi", "refresh the requested actual friend records of the open local user",
 +          Result, h_fr_UpdateFriendInfoNoUid, void *f, const uint64_t *ids, int n) {
-+    uint8_t uid[16]; if (!dm_account_copy_uid(uid)) return RES_FAIL;
-+    return dm_nextendo_friends_update(f, uid, ids, n);
++    uint8_t uid[16]; if (!dm_account_copy_uid(uid)) return dm_account_trace_call("friends.UpdateFriendInfoNoUid",(uint32_t)(RES_FAIL));
++    return dm_account_trace_call("friends.UpdateFriendInfoNoUid",(uint32_t)(dm_nextendo_friends_update(f, uid, ids, n)));
 +}
 +// Splatoon 3 reads a friend's image when joining a room. The SDK implementation
 +// opens friend:u directly. Supply the neutral image without opening that service.
@@ -1515,40 +1575,98 @@ index 4003a4b..28ee949 100644
 +          Result, h_fr_ProfileImage, const void *self, uint64_t *written, void *buffer, uint64_t capacity) {
 +    (void)self;
 +    const uint64_t size = sizeof k_profile_jpeg - 1;
-+    if (!written) return RES_FAIL;
++    if (!written) return dm_account_trace_call("friends.ProfileImage",(uint32_t)(RES_FAIL));
 +    *written = 0;
-+    if (!buffer || capacity < size) return RES_FAIL;
++    if (!buffer || capacity < size) return dm_account_trace_call("friends.ProfileImage",(uint32_t)(RES_FAIL));
 +    memcpy(buffer, k_profile_jpeg, size);
 +    *written = size;
-+    return RES_OK;
++    return dm_account_trace_call("friends.ProfileImage",(uint32_t)(RES_OK));
 +}
- HLE_FORCE("_ZN2nn7friends6Friend6UpdateEv", "friend info update fails (cut)", Result, h_fr_FriendUpdate, void *self) { (void)self; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7friends6Friend6UpdateEv", "friend info update fails (cut)", Result, h_fr_FriendUpdate, void *self) { (void)self; return dm_account_trace_call("friends.FriendUpdate",(uint32_t)(RES_FAIL)); }
 +HLE_FORCE_WAIT("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendERKNS_7account3UidEPKNS3_23NetworkServiceAccountIdEi", "refresh the requested actual friend records and their application-presence fields",
-+          Result, h_fr_UpdateFriendInfo, void *f, const void *uid, const uint64_t *ids, int n) { return dm_nextendo_friends_update(f,uid,ids,n); }
++          Result, h_fr_UpdateFriendInfo, void *f, const void *uid, const uint64_t *ids, int n) { return dm_account_trace_call("friends.UpdateFriendInfo",(uint32_t)(dm_nextendo_friends_update(f,uid,ids,n))); }
  HLE_FORCE("_ZN2nn7friends14AddPlayHistoryERKNS0_26PlayHistoryRegistrationKeyERKNS0_15InAppScreenNameES6_", "play history is not registered (cut)",
-           Result, h_fr_AddPlayHistory, const void *k, const void *a, const void *b) { (void)k; (void)a; (void)b; return RES_FAIL; }
+-          Result, h_fr_AddPlayHistory, const void *k, const void *a, const void *b) { (void)k; (void)a; (void)b; return RES_FAIL; }
++          Result, h_fr_AddPlayHistory, const void *k, const void *a, const void *b) { (void)k; (void)a; (void)b; return dm_account_trace_call("friends.AddPlayHistory",(uint32_t)(RES_FAIL)); }
  HLE_FORCE("_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyERKNS_7account3UidEb", "play history key unavailable (cut)",
-@@ -84,13 +139,12 @@ HLE_FORCE("_ZN2nn7friends33ShowMethodsOfSendingFriendRequestERKNS_7account3UidE"
+-          Result, h_fr_GetPHKey, void *k, const void *uid, int local) { (void)k; (void)uid; (void)local; return RES_FAIL; }
++          Result, h_fr_GetPHKey, void *k, const void *uid, int local) { (void)k; (void)uid; (void)local; return dm_account_trace_call("friends.GetPHKey",(uint32_t)(RES_FAIL)); }
+ // The form without a Uid (SDK 20; Super Nintendo Entertainment System – Nintendo Classics 6.0.0 asks first thing in nnMain, main+0xc608): the SDK's own opens the friends service and
+ // aborts with 0xe15 when it cannot; cut the same way as the Uid form
+ HLE_FORCE("_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyEb", "play history key unavailable (cut)",
+-          Result, h_fr_GetPHKeyNoUid, void *k, int local) { (void)k; (void)local; return RES_FAIL; }
++          Result, h_fr_GetPHKeyNoUid, void *k, int local) { (void)k; (void)local; return dm_account_trace_call("friends.GetPHKeyNoUid",(uint32_t)(RES_FAIL)); }
++// The form with the player's network account ID (Mario Kart World 1.8.0): unhooked, the SDK would open the friends service
++// itself; cut the same way as the other forms
++HLE_FORCE("_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyENS_7account23NetworkServiceAccountIdEb", "play history key unavailable (cut)",
++          Result, h_fr_GetPHKeyNsa, void *k, uint64_t nsa, int local) { (void)k; (void)nsa; (void)local; return dm_account_trace_call("friends.GetPHKeyNsa",RES_FAIL); }
+ // Notification queue
+ HLE_FORCE("_ZN2nn7friends17NotificationQueueC1Ev", "notification queue creates no session (cut)", void, h_fr_NqCtor, void *self) { (void)self; }
+ HLE_FORCE("_ZN2nn7friends17NotificationQueueD1Ev", "notification queue has no session to close (cut)", void, h_fr_NqDtor, void *self) { (void)self; }
+ // Notification queue: a console without a connection opens one too (friend:u's notification service is local; it only queues what the friends daemon receives), and it stays empty.
+ // Initialize succeeds, Pop finds nothing, Clear succeeds, the event never fires. Beach Buggy Racing 2 takes a failed Initialize as a failed start-up ("Unable to init game.",
+ // then exit(-1): VuGameServices init at main+0x584); see services.md, "The friends notification queue opens offline"
+-HLE_FORCE("_ZN2nn7friends17NotificationQueue10InitializeERKNS_7account3UidE", "notification queue opens, stays empty (cut)", Result, h_fr_NqInit, void *self, const void *uid) { (void)self; (void)uid; return RES_OK; }
+-HLE_FORCE("_ZN2nn7friends17NotificationQueue10InitializeEv", "notification queue opens, stays empty (cut)", Result, h_fr_NqInitNoUid, void *self) { (void)self; return RES_OK; }
++HLE_FORCE("_ZN2nn7friends17NotificationQueue10InitializeERKNS_7account3UidE", "notification queue opens, stays empty (cut)", Result, h_fr_NqInit, void *self, const void *uid) { (void)self; (void)uid; return dm_account_trace_call("friends.NqInit",(uint32_t)(RES_OK)); }
++HLE_FORCE("_ZN2nn7friends17NotificationQueue10InitializeEv", "notification queue opens, stays empty (cut)", Result, h_fr_NqInitNoUid, void *self) { (void)self; return dm_account_trace_call("friends.NqInitNoUid",(uint32_t)(RES_OK)); }
+ HLE_FORCE("_ZN2nn7friends17NotificationQueue8FinalizeEv", "notification queue has no session to close (cut)", void, h_fr_NqFini, void *self) { (void)self; }
+ HLE_FORCE("_ZN2nn7friends17NotificationQueue14GetSystemEventEv", "notification event never fires (cut)", void *, h_fr_NqGetEv, void *self) { (void)self; return quiet_event(g_ev_notify); }
+-HLE_FORCE("_ZN2nn7friends17NotificationQueue3PopEPNS0_16NotificationInfoE", "notification queue is always empty (cut)", Result, h_fr_NqPop, void *self, void *info) { (void)self; (void)info; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends17NotificationQueue5ClearEv", "notification queue is already empty (cut)", Result, h_fr_NqClear, void *self) { (void)self; return RES_OK; }
++HLE_FORCE("_ZN2nn7friends17NotificationQueue3PopEPNS0_16NotificationInfoE", "notification queue is always empty (cut)", Result, h_fr_NqPop, void *self, void *info) { (void)self; (void)info; return dm_account_trace_call("friends.NqPop",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends17NotificationQueue5ClearEv", "notification queue is already empty (cut)", Result, h_fr_NqClear, void *self) { (void)self; return dm_account_trace_call("friends.NqClear",(uint32_t)(RES_OK)); }
+ // Invitations
+ HLE_FORCE("_ZN2nn7friends36GetFriendInvitationNotificationEventEv", "invitation notification event never fires (cut)", void *, h_fr_InvEv, void) { return quiet_event(g_ev_invite); }
+ HLE_FORCE("_ZN2nn7friends38TryPopFriendInvitationNotificationInfoEPNS_7account3UidEPmPvm", "no invitations (cut)", int, h_fr_InvPop, void *uid, uint64_t *sz, void *buf, size_t n) {
+     (void)uid; (void)sz; (void)buf; (void)n; return 0;
+ }
+ HLE_FORCE("_ZN2nn7friends21StartFriendInvitationERKNS_7account3UidEiRKNS0_35FriendInvitationGameModeDescriptionEPKvm", "invitations unavailable (cut)",
+-          Result, h_fr_StartInv, const void *uid, int n, const void *d, const void *p, size_t sz) { (void)uid; (void)n; (void)d; (void)p; (void)sz; return RES_FAIL; }
++          Result, h_fr_StartInv, const void *uid, int n, const void *d, const void *p, size_t sz) { (void)uid; (void)n; (void)d; (void)p; (void)sz; return dm_account_trace_call("friends.StartInv",(uint32_t)(RES_FAIL)); }
+ HLE_FORCE("_ZN2nn7friends28StartSendingFriendInvitationERKNS_7account3UidEPKNS1_23NetworkServiceAccountIdEiRKNS0_35FriendInvitationGameModeDescriptionEPKvm", "invitations unavailable (cut)",
+-          Result, h_fr_SendInv, const void *uid, const void *ids, int n, const void *d, const void *p, size_t sz) { (void)uid; (void)ids; (void)n; (void)d; (void)p; (void)sz; return RES_FAIL; }
++          Result, h_fr_SendInv, const void *uid, const void *ids, int n, const void *d, const void *p, size_t sz) { (void)uid; (void)ids; (void)n; (void)d; (void)p; (void)sz; return dm_account_trace_call("friends.SendInv",(uint32_t)(RES_FAIL)); }
+ HLE_FORCE("_ZN2nn7friends18ShowUserDetailInfoERKNS_7account3UidERKNS1_23NetworkServiceAccountIdERKNS0_15InAppScreenNameESA_", "friend detail applet (cut)",
+-          Result, h_fr_ShowDetail, const void *uid, const void *id, const void *a, const void *b) { (void)uid; (void)id; (void)a; (void)b; return RES_FAIL; }
++          Result, h_fr_ShowDetail, const void *uid, const void *id, const void *a, const void *b) { (void)uid; (void)id; (void)a; (void)b; return dm_account_trace_call("friends.ShowDetail",(uint32_t)(RES_FAIL)); }
+ // Friend list applets (Engage's friends menu): the original starts an applet, the host has no applet proxy
+-HLE_FORCE("_ZN2nn7friends14ShowFriendListERKNS_7account3UidE", "friend list applet (cut)", Result, h_fr_ShowList, const void *uid) { (void)uid; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends19ShowBlockedUserListERKNS_7account3UidE", "blocked user list applet (cut)", Result, h_fr_ShowBlocked, const void *uid) { (void)uid; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends29ShowReceivedFriendRequestListERKNS_7account3UidE", "received friend request applet (cut)", Result, h_fr_ShowRecv, const void *uid) { (void)uid; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends23StartFacedFriendRequestERKNS_7account3UidE", "in-person friend request applet (cut)", Result, h_fr_StartFaced, const void *uid) { (void)uid; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7friends14ShowFriendListERKNS_7account3UidE", "friend list applet (cut)", Result, h_fr_ShowList, const void *uid) { (void)uid; return dm_account_trace_call("friends.ShowList",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends19ShowBlockedUserListERKNS_7account3UidE", "blocked user list applet (cut)", Result, h_fr_ShowBlocked, const void *uid) { (void)uid; return dm_account_trace_call("friends.ShowBlocked",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends29ShowReceivedFriendRequestListERKNS_7account3UidE", "received friend request applet (cut)", Result, h_fr_ShowRecv, const void *uid) { (void)uid; return dm_account_trace_call("friends.ShowRecv",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends23StartFacedFriendRequestERKNS_7account3UidE", "in-person friend request applet (cut)", Result, h_fr_StartFaced, const void *uid) { (void)uid; return dm_account_trace_call("friends.StartFaced",(uint32_t)(RES_FAIL)); }
+ HLE_FORCE("_ZN2nn7friends25StartSendingFriendRequestERKNS_7account3UidERKNS1_23NetworkServiceAccountIdERKNS0_15InAppScreenNameESA_", "send friend request applet (cut)",
+-          Result, h_fr_StartSend, const void *uid, const void *nsa, const void *mine, const void *theirs) { (void)uid; (void)nsa; (void)mine; (void)theirs; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends33ShowMethodsOfSendingFriendRequestERKNS_7account3UidE", "send friend request applet (cut)", Result, h_fr_ShowSend, const void *uid) { (void)uid; return RES_FAIL; }
++          Result, h_fr_StartSend, const void *uid, const void *nsa, const void *mine, const void *theirs) { (void)uid; (void)nsa; (void)mine; (void)theirs; return dm_account_trace_call("friends.StartSend",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends33ShowMethodsOfSendingFriendRequestERKNS_7account3UidE", "send friend request applet (cut)", Result, h_fr_ShowSend, const void *uid) { (void)uid; return dm_account_trace_call("friends.ShowSend",(uint32_t)(RES_FAIL)); }
  HLE_FORCE("_ZN2nn7friends18GetBlockedUserListEPiPNS_7account23NetworkServiceAccountIdERKNS2_3UidEii", "blocked user list is empty (cut)",
-           Result, h_fr_GetBlocked, int *count, void *out, const void *uid, int off, int n) { (void)out; (void)uid; (void)off; (void)n; if (count) *count = 0; return RES_FAIL; }
+-          Result, h_fr_GetBlocked, int *count, void *out, const void *uid, int off, int n) { (void)out; (void)uid; (void)off; (void)n; if (count) *count = 0; return RES_FAIL; }
++          Result, h_fr_GetBlocked, int *count, void *out, const void *uid, int off, int n) { (void)out; (void)uid; (void)off; (void)n; if (count) *count = 0; return dm_account_trace_call("friends.GetBlocked",(uint32_t)(RES_FAIL)); }
  // Online play sessions (DRAGON QUEST XI S)
 -HLE_FORCE("_ZN2nn7friends28DeclareOpenOnlinePlaySessionERKNS_7account3UidE", "online play session unavailable (cut)", Result, h_fr_OpenSession, const void *uid) { (void)uid; return RES_FAIL; }
- HLE_FORCE("_ZN2nn7friends28DeclareOpenOnlinePlaySessionEv", "online play session unavailable (cut)", Result, h_fr_OpenSessionNoUid, void) { return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends28DeclareOpenOnlinePlaySessionEv", "online play session unavailable (cut)", Result, h_fr_OpenSessionNoUid, void) { return RES_FAIL; }
 -HLE_FORCE("_ZN2nn7friends29DeclareCloseOnlinePlaySessionERKNS_7account3UidE", "online play session unavailable (cut)", Result, h_fr_CloseSession, const void *uid) { (void)uid; return RES_FAIL; }
- HLE_FORCE("_ZN2nn7friends29DeclareCloseOnlinePlaySessionEv", "online play session unavailable (cut)", Result, h_fr_CloseSessionNoUid, void) { return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends29DeclareCloseOnlinePlaySessionEv", "online play session unavailable (cut)", Result, h_fr_CloseSessionNoUid, void) { return RES_FAIL; }
 -// A user's own presence succeeds offline. The host accepts initialization, description and commit without publishing to the friends service.
 -// Returning failure here can stop a game's startup; see services.md, "Friends presence is accepted offline".
 -HLE_FORCE("_ZN2nn7friends12UserPresence10InitializeERKNS_7account3UidE", "presence accepted, not published (cut)", Result, h_fr_UpInit, void *self, const void *uid) { (void)self; (void)uid; return RES_OK; }
 -HLE_FORCE("_ZN2nn7friends12UserPresence10InitializeEv", "presence accepted, not published (cut)", Result, h_fr_UpInitNoUid, void *self) { (void)self; return RES_OK; }
 -HLE_FORCE("_ZN2nn7friends12UserPresence14SetDescriptionEPKc", "presence accepted, not published (cut)", Result, h_fr_UpDesc, void *self, const char *s) { (void)self; (void)s; return RES_OK; }
 -HLE_FORCE("_ZN2nn7friends12UserPresence6CommitEv", "presence accepted, not published (cut)", Result, h_fr_UpCommit, void *self) { (void)self; return RES_OK; }
-+HLE_FORCE_WAIT("_ZN2nn7friends28DeclareOpenOnlinePlaySessionERKNS_7account3UidE", "publish this user's actual online-play session", Result, h_fr_OpenSession, const void *uid) { return dm_net_nextendo_enabled()&&dm_account_uid_exists(uid)?dm_nextendo_social_publish(2,NULL,0):RES_FAIL; }
-+HLE_FORCE_WAIT("_ZN2nn7friends29DeclareCloseOnlinePlaySessionERKNS_7account3UidE", "publish closure of this user's online-play session", Result, h_fr_CloseSession, const void *uid) { return dm_net_nextendo_enabled()&&dm_account_uid_exists(uid)?dm_nextendo_social_publish(1,NULL,0):RES_FAIL; }
++HLE_FORCE("_ZN2nn7friends28DeclareOpenOnlinePlaySessionEv", "online play session unavailable (cut)", Result, h_fr_OpenSessionNoUid, void) { return dm_account_trace_call("friends.OpenSessionNoUid",(uint32_t)(RES_FAIL)); }
++HLE_FORCE("_ZN2nn7friends29DeclareCloseOnlinePlaySessionEv", "online play session unavailable (cut)", Result, h_fr_CloseSessionNoUid, void) { return dm_account_trace_call("friends.CloseSessionNoUid",(uint32_t)(RES_FAIL)); }
++HLE_FORCE_WAIT("_ZN2nn7friends28DeclareOpenOnlinePlaySessionERKNS_7account3UidE", "publish this user's actual online-play session", Result, h_fr_OpenSession, const void *uid) { return dm_account_trace_call("friends.OpenSession",(uint32_t)(dm_net_nextendo_enabled()&&dm_account_uid_exists(uid)?dm_nextendo_social_publish(2,NULL,0):RES_FAIL)); }
++HLE_FORCE_WAIT("_ZN2nn7friends29DeclareCloseOnlinePlaySessionERKNS_7account3UidE", "publish closure of this user's online-play session", Result, h_fr_CloseSession, const void *uid) { return dm_account_trace_call("friends.CloseSession",(uint32_t)(dm_net_nextendo_enabled()&&dm_account_uid_exists(uid)?dm_nextendo_social_publish(1,NULL,0):RES_FAIL)); }
 +// Presence
-+HLE_FORCE_WAIT("_ZN2nn7friends12UserPresence10InitializeERKNS_7account3UidE", "initialize the SDK presence object for the selected local user", Result, h_fr_UpInit, void *self, const void *uid) { return dm_nextendo_presence_initialize(self,uid); }
-+HLE_FORCE_WAIT("_ZN2nn7friends12UserPresence10InitializeEv", "initialize the SDK presence object for the open local user", Result, h_fr_UpInitOpen,void *self) { return dm_nextendo_presence_initialize(self,NULL); }
++HLE_FORCE_WAIT("_ZN2nn7friends12UserPresence10InitializeERKNS_7account3UidE", "initialize the SDK presence object for the selected local user", Result, h_fr_UpInit, void *self, const void *uid) { return dm_account_trace_call("friends.UpInit",(uint32_t)(dm_nextendo_presence_initialize(self,uid))); }
++HLE_FORCE_WAIT("_ZN2nn7friends12UserPresence10InitializeEv", "initialize the SDK presence object for the open local user", Result, h_fr_UpInitOpen,void *self) { return dm_account_trace_call("friends.UpInitOpen",(uint32_t)(dm_nextendo_presence_initialize(self,NULL))); }
 +// SetDescription/SetAppValue remain the native SDK's checked key-value encoder.
-+HLE_FORCE_WAIT("_ZN2nn7friends12UserPresence6CommitEv", "publish the actual SDK application-presence field", Result, h_fr_UpCommit, void *self) { return dm_nextendo_presence_commit(self); }
++HLE_FORCE_WAIT("_ZN2nn7friends12UserPresence6CommitEv", "publish the actual SDK application-presence field", Result, h_fr_UpCommit, void *self) { return dm_account_trace_call("friends.UpCommit",(uint32_t)(dm_nextendo_presence_commit(self))); }
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
 index 23e460d..bb0c819 100644
 --- a/dm/host/hle_fs.c
@@ -2868,10 +2986,10 @@ index 305d842..27e6d8d 100644
 +SKF("_ZN2nn6socket8ShutdownEiNS0_14ShutdownMethodE", h_sk_Shutdown21, int s, int h) { return dm_net_shutdown(s, h); }
 diff --git a/dm/host/hle_net_backend.c b/dm/host/hle_net_backend.c
 new file mode 100644
-index 0000000..7d35ba9
+index 0000000..9e56c44
 --- /dev/null
 +++ b/dm/host/hle_net_backend.c
-@@ -0,0 +1,1104 @@
+@@ -0,0 +1,1133 @@
 +// Opt-in Apple IPv4 transport. The default offline hooks retain their previous answers.
 +// ABI references: Atmosphere-NX socket_types.hpp / socket_errno.hpp; switchbrew/libnx socket.c.
 +// Horizon uses BSD sockaddr (length + u8 family), Linux errno numbers, O_NONBLOCK=0x800,
@@ -3047,6 +3165,27 @@ index 0000000..7d35ba9
 +static void net_trace(const char *op, int fd, long result) {
 +    const char *s = getenv("DM_NET_TRACE");
 +    if (s && atoi(s)) fprintf(stderr, "net: %s guest_fd=%d result=%ld errno=%d\n", op, fd, result, result < 0 ? t_net_errno : 0);
++}
++// DM_NET_TRACE: the server name behind a connection or datagram. Server names and ports only;
++// an address the game got another way (a game session, another player) is never printed.
++static pthread_mutex_t g_trace_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct { uint32_t ip; char host[96]; } g_trace_names[64]; static unsigned g_trace_next;
++static struct { uint32_t ip; uint16_t port; } g_trace_last[256];
++static int net_trace_on(void) { const char *s = getenv("DM_NET_TRACE"); return s && atoi(s); }
++static void net_trace_name(uint32_t ip, const char *host) {
++    if (!host) return; pthread_mutex_lock(&g_trace_lock);
++    unsigned slot = g_trace_next++ % 64; g_trace_names[slot].ip = ip; strlcpy(g_trace_names[slot].host, host, sizeof g_trace_names[slot].host);
++    pthread_mutex_unlock(&g_trace_lock);
++}
++static void net_trace_peer(const char *op, int guest, const struct sockaddr_in *a) {
++    if (!net_trace_on()) return;
++    uint32_t ip = a->sin_addr.s_addr; uint16_t port = ntohs(a->sin_port); char host[96] = "address-from-game";
++    pthread_mutex_lock(&g_trace_lock);
++    int repeat = guest >= 0 && guest < 256 && g_trace_last[guest].ip == ip && g_trace_last[guest].port == port;
++    if (guest >= 0 && guest < 256) { g_trace_last[guest].ip = ip; g_trace_last[guest].port = port; }
++    for (unsigned i = 0; i < 64; i++) if (g_trace_names[i].host[0] && g_trace_names[i].ip == ip) { strlcpy(host, g_trace_names[i].host, sizeof host); break; }
++    pthread_mutex_unlock(&g_trace_lock);
++    if (!repeat) fprintf(stderr, "net: %s guest_fd=%d peer=%s port=%u\n", op, guest, host, port);
 +}
 +// Each operation borrows a duplicate while under the lock. Close removes the guest slot first;
 +// a generation check in every bounded wait prevents an old waiter touching a subsequently reused slot.
@@ -3238,6 +3377,7 @@ index 0000000..7d35ba9
 +        result = net_wait(&r, POLLOUT, r.send_ms, start);
 +        if (!result) { socklen_t n = sizeof err; if (getsockopt(r.fd, SOL_SOCKET, SO_ERROR, &err, &n) < 0) err = errno; result = err ? -1 : 0; if (result) net_error(net_errno(err)); }
 +    } else result = net_host_result(result, err);
++    net_trace_peer("connect-to", guest, &a);
 +    close(r.fd); net_trace("connect", guest, result); return result;
 +}
 +int dm_net_listen(int guest, int backlog) { net_ref r; if (net_borrow(guest, &r)) return -1; int result = listen(r.fd, backlog), err = errno; close(r.fd); return net_host_result(result, err); }
@@ -3348,6 +3488,7 @@ index 0000000..7d35ba9
 +        }
 +        a.sin_addr.s_addr = plan.target;
 +    }
++    if (addr) net_trace_peer("send-to", guest, &a);
 +    uint64_t start = net_ms(); long result;
 +    for (;;) {
 +        result = addr ? net_discovery_packet(r.fd,buf,len,hostflags,&a) : sendto(r.fd,buf,len,hostflags,NULL,0); int err = errno;
@@ -3653,6 +3794,12 @@ index 0000000..7d35ba9
 +    // the hints again, and DNS names, addresses and credentials are not logged.
 +    if (code && flag && atoi(flag))
 +        fprintf(stderr, "net: getaddrinfo result=%d family=%d layout=%d flags=%u\n", code, metadata.family, legacy, metadata.flags);
++    if (!code && !legacy && host && flag && atoi(flag)) {   // a server name the game looked up; the result is shown only as a count
++        int count = 0;
++        for (dm_net_addrinfo *node = *result; node; node = (dm_net_addrinfo *)node->next, count++)
++            if (node->addr) net_trace_name(((const nx_addr *)node->addr)->address, host);
++        fprintf(stderr, "net: lookup host=%s results=%d\n", host, count);
++    }
 +    errno = saved; return code;
 +}
 +int dm_net_getaddrinfo(const char *host, const char *service, const void *hints, void **result) { return net_getaddrinfo(host, service, hints, result, 0); }
@@ -4138,10 +4285,10 @@ index 0000000..0709c76
 +}
 diff --git a/dm/host/hle_nextendo_api_apple.m b/dm/host/hle_nextendo_api_apple.m
 new file mode 100644
-index 0000000..339858d
+index 0000000..8015109
 --- /dev/null
 +++ b/dm/host/hle_nextendo_api_apple.m
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,168 @@
 +// Original bounded canonical-provider HTTPS transport for social/account data.
 +// This uses normal system TLS, with no cookies, redirects or alternate origins.
 +#import "nextendo_api_apple.h"
@@ -4204,6 +4351,9 @@ index 0000000..339858d
 +@property(nonatomic) dispatch_semaphore_t completed;
 +@property(nonatomic) BOOL failed;
 +@property(nonatomic) NSInteger status;
++@property(nonatomic) long errorCode;
++@property(nonatomic) int errorDomain;   // 1 NSURLError, 2 POSIX, 3 other
++@property(nonatomic) int failedAt;      // 1 redirect, 2 response, 3 data, 4 completion
 +@end
 +@implementation DmNextendoApiTransfer
 +- (instancetype)init {
@@ -4213,7 +4363,7 @@ index 0000000..339858d
 +- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response
 +        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completion {
 +    (void)session; (void)task; (void)response; (void)request;
-+    [self.lock lock]; self.failed = YES; [self.lock unlock]; completion(nil);
++    [self.lock lock]; self.failed = YES; if (!self.failedAt) self.failedAt = 1; [self.lock unlock]; completion(nil);
 +}
 +- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
 +        completionHandler:(void (^)(NSURLSessionResponseDisposition))completion {
@@ -4221,16 +4371,19 @@ index 0000000..339858d
 +    [self.lock lock];
 +    self.failed = self.failed || ![response isKindOfClass:NSHTTPURLResponse.class] || response.expectedContentLength > API_MAX;
 +    self.status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
++    if (self.failed && !self.failedAt) self.failedAt = 2;
 +    BOOL failed = self.failed; [self.lock unlock]; completion(failed ? NSURLSessionResponseCancel : NSURLSessionResponseAllow);
 +}
 +- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
 +    (void)session; [self.lock lock];
-+    if (data.length > API_MAX - self.data.length) self.failed = YES;
++    if (data.length > API_MAX - self.data.length) { self.failed = YES; if (!self.failedAt) self.failedAt = 3; }
 +    else if (!self.failed) [self.data appendData:data];
 +    BOOL failed = self.failed; [self.lock unlock]; if (failed) [task cancel];
 +}
 +- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-+    (void)session; (void)task; [self.lock lock]; self.failed = self.failed || error != nil; [self.lock unlock];
++    (void)session; (void)task; [self.lock lock];
++    if (error && !self.failedAt) { self.failedAt = 4; self.errorCode = (long)error.code; self.errorDomain = [error.domain isEqual:NSURLErrorDomain] ? 1 : [error.domain isEqual:NSPOSIXErrorDomain] ? 2 : 3; }
++    self.failed = self.failed || error != nil; [self.lock unlock];
 +    dispatch_semaphore_signal(self.completed);
 +}
 +@end
@@ -4253,6 +4406,9 @@ index 0000000..339858d
 +    NSString *authorization = [@"Bearer " stringByAppendingString:proof];
 +    NSString *resourceName = [NSString stringWithUTF8String:resource]; if (!resourceName) return DM_ACCOUNT_FAIL;
 +    NSString *url = [@"https://nextendo.network/api/" stringByAppendingString:resourceName];
++    // Each friend entry carries its profile image unless images=0 (wiki.nextendo.network/developers,
++    // "friends" scope): with a few friends that exceeds API_MAX and every friends request fails.
++    if (operation == DM_ACCOUNT_API_FRIENDS) url = [url stringByAppendingString:@"?images=0"];
 +    NSString *method = presence ? @"POST" : @"GET";
 +#ifdef DM_NEXTENDO_API_TEST
 +    if (test_transport) {
@@ -4284,6 +4440,10 @@ index 0000000..339858d
 +    unsigned status=transfer.status>=100&&transfer.status<=599?(unsigned)transfer.status:0;
 +    valid = valid && (!passive || dm_nextendo_api_passive_valid(proof, generation));
 +    if (valid) { memcpy(output,transfer.data.bytes,transfer.data.length); *output_size = transfer.data.length; }
++    // Opt-in: why a request with a final status still failed (stage, error domain and code, sizes only).
++    if (!valid && getenv("DM_ACCOUNT_TRACE") && !strcmp(getenv("DM_ACCOUNT_TRACE"),"1"))
++        fprintf(stderr,"[account-trace] op=api.%s.failure status=%u failed_at=%d error_domain=%d error_code=%ld bytes=%lu capacity=%lu passive=%d\n",
++                resource,status,transfer.failedAt,transfer.errorDomain,transfer.errorCode,(unsigned long)transfer.data.length,(unsigned long)capacity,passive?1:0);
 +    [transfer.lock unlock]; [session finishTasksAndInvalidate];
 +    dm_account_trace_api(operation,status);
 +    return valid ? 0 : DM_ACCOUNT_FAIL;
@@ -4299,14 +4459,15 @@ index 0000000..339858d
 +}
 diff --git a/dm/host/hle_nextendo_apple.m b/dm/host/hle_nextendo_apple.m
 new file mode 100644
-index 0000000..431c1b4
+index 0000000..b49c3f5
 --- /dev/null
 +++ b/dm/host/hle_nextendo_apple.m
-@@ -0,0 +1,526 @@
+@@ -0,0 +1,597 @@
 +// Native Nextendo credentials and account requests. This bridge never mints an nx2
 +// proof: its HMAC is checked by Nextendo, while the host checks identity and expiry.
 +#import <Foundation/Foundation.h>
 +#import <Security/Security.h>
++#include "game_profile.h"
 +#include <TargetConditionals.h>
 +#if !TARGET_OS_IOS
 +#import <LocalAuthentication/LocalAuthentication.h>
@@ -4395,22 +4556,78 @@ index 0000000..431c1b4
 +}
 +#if TARGET_OS_OSX
 +static NSData *launchCredential;
++static pthread_mutex_t launchCredentialLock = PTHREAD_MUTEX_INITIALIZER;
 +static bool launch_credential_provider(uint8_t *buffer, size_t capacity, size_t *size) {
-+    if (!launchCredential.length || launchCredential.length > capacity) return false;
-+    memcpy(buffer, launchCredential.bytes, launchCredential.length);
-+    *size = launchCredential.length;
++    pthread_mutex_lock(&launchCredentialLock); NSData *current = launchCredential; pthread_mutex_unlock(&launchCredentialLock);
++    if (!current.length || current.length > capacity) return false;
++    memcpy(buffer, current.bytes, current.length);
++    *size = current.length;
 +    return true;
++}
++// The launcher either writes one credential and closes the pipe, or (NXCRED1) keeps it open and
++// writes length-prefixed credentials: the first at launch, then a renewed one before the OAuth
++// access token runs out, so friends and presence keep working in sessions longer than its hour.
++static const char launchStreamMagic[8] = {'N','X','C','R','E','D','1','\n'};
++static bool read_exact(int fd, uint8_t *output, size_t size, uint64_t deadline) {
++    struct pollfd pipe = {.fd = fd, .events = POLLIN}; size_t done = 0;
++    while (done < size) {
++        if (deadline) {
++            uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC); if (now >= deadline) return false;
++            int ready = poll(&pipe, 1, (int)((deadline - now + 999999) / 1000000));
++            if (ready < 0 && errno == EINTR) continue;
++            if (ready <= 0) return false;
++        }
++        ssize_t length = read(fd, output + done, size - done);
++        if (length < 0 && errno == EINTR) continue;
++        if (length <= 0) return false;
++        done += (size_t)length;
++    }
++    return true;
++}
++static NSData *read_frame(int fd, uint64_t deadline) {
++    uint8_t header[4]; if (!read_exact(fd, header, 4, deadline)) return nil;
++    uint32_t size = (uint32_t)header[0] << 24 | (uint32_t)header[1] << 16 | (uint32_t)header[2] << 8 | header[3];
++    if (!size || size > 65536) return nil;
++    NSMutableData *data = [NSMutableData dataWithLength:size]; if (!data) return nil;
++    return read_exact(fd, data.mutableBytes, size, deadline) ? data : nil;
++}
++static DmNextendoCredential *decode_credential(NSData *data);
++uint32_t dm_nextendo_account_authorize_local(void);
++static void *launch_credential_updates(void *unused) { (void)unused;
++    for (;;) { @autoreleasepool {
++        NSData *next = read_frame(STDIN_FILENO, 0); if (!next) break;   // the launcher closed the pipe: the game exited or LumaNX quit
++        if (!decode_credential(next)) { fprintf(stderr, "[dm] Nextendo: a renewed launcher credential was refused; keeping the current one\n"); continue; }
++        pthread_mutex_lock(&launchCredentialLock); launchCredential = next; pthread_mutex_unlock(&launchCredentialLock);
++        dm_nextendo_set_credential_provider(launch_credential_provider);   // drops cached tokens: the next request uses the renewed one
++        // Presence publishes with the cached authorization only; load the renewed one now, or presence
++        // would stop until the game next makes a friends call (some games never do).
++        dm_nextendo_account_authorize_local();
++        fprintf(stderr, "[dm] Nextendo: renewed launcher credential received\n");
++    } }
++    close(STDIN_FILENO); return NULL;
 +}
 +bool dm_nextendo_read_launch_pipe(void) { @autoreleasepool {
 +    struct stat info;
 +    if (fstat(STDIN_FILENO, &info) || !S_ISFIFO(info.st_mode)) return false;
-+    NSMutableData *data = [NSMutableData data];
-+    uint8_t block[4096];
-+    struct pollfd pipe = {.fd = STDIN_FILENO, .events = POLLIN};
 +    uint64_t deadline = clock_gettime_nsec_np(CLOCK_MONOTONIC) + 5000000000ull;
++    uint8_t first[8]; if (!read_exact(STDIN_FILENO, first, 1, deadline)) return false;
++    if (first[0] == (uint8_t)launchStreamMagic[0]) {
++        if (!read_exact(STDIN_FILENO, first + 1, 7, deadline) || memcmp(first, launchStreamMagic, 8)) return false;
++        NSData *data = read_frame(STDIN_FILENO, deadline); if (!data) return false;
++        launchCredential = data;
++        dm_nextendo_set_credential_provider(launch_credential_provider);
++        pthread_t thread; pthread_attr_t attributes; pthread_attr_init(&attributes); pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
++        if (pthread_create(&thread, &attributes, launch_credential_updates, NULL)) close(STDIN_FILENO);
++        pthread_attr_destroy(&attributes);
++        return true;
++    }
++    // One credential, then end of file (older launchers).
++    NSMutableData *data = [NSMutableData dataWithBytes:first length:1];
++    uint8_t block[4096];
 +    for (;;) {
 +        uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
 +        if (now >= deadline) return false;
++        struct pollfd pipe = {.fd = STDIN_FILENO, .events = POLLIN};
 +        int ready = poll(&pipe, 1, (int)((deadline - now + 999999) / 1000000));
 +        if (ready < 0 && errno == EINTR) continue;
 +        if (ready <= 0) return false;
@@ -4421,7 +4638,6 @@ index 0000000..431c1b4
 +        [data appendBytes:block length:(NSUInteger)length];
 +    }
 +    close(STDIN_FILENO);
-+    if (!data.length) return false;
 +    launchCredential = data;
 +    dm_nextendo_set_credential_provider(launch_credential_provider);
 +    return true;
@@ -4729,6 +4945,13 @@ index 0000000..431c1b4
 +    if (!publicSigningKey) return DM_ACCOUNT_FAIL; *size = publicSigningKey.length; if (!buffer || capacity < publicSigningKey.length) return DM_ACCOUNT_FAIL;
 +    memcpy(buffer, publicSigningKey.bytes, publicSigningKey.length); return 0;
 +} }
++// Random per process: the account id (sub) and the device id (di, bs:did) a console's token carries.
++static NSString *session_hex(unsigned which) {
++    static NSString *values[2]; static dispatch_once_t once;
++    dispatch_once(&once, ^{ for (int i = 0; i < 2; i++) { uint8_t bytes[16]; arc4random_buf(bytes, sizeof bytes);
++        NSMutableString *text = [NSMutableString string]; for (int k = 0; k < 16; k++) [text appendFormat:@"%02x", bytes[k]]; values[i] = text; } });
++    return values[which & 1];
++}
 +static NSData *id_token(DmNextendoCredential *c) {
 +    NSTimeInterval now = NSDate.date.timeIntervalSince1970; NSData *proof = [c.token dataUsingEncoding:NSASCIIStringEncoding]; unsigned char hash[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(proof.bytes, (CC_LONG)proof.length, hash);
 +    NSData *fingerprint = [NSData dataWithBytes:hash length:sizeof hash]; pthread_mutex_lock(&accountLock);
@@ -4736,11 +4959,19 @@ index 0000000..431c1b4
 +    if (![version isKindOfClass:NSString.class] || !version.length || version.length > 64 || ![version canBeConvertedToEncoding:NSASCIIStringEncoding]) { pthread_mutex_unlock(&accountLock); return nil; }
 +    if (cachedToken && [cachedFingerprint isEqual:fingerprint] && [cachedVersion isEqual:version] && cachedExpiry > now && cachedExpiry <= c.expiry) { NSData *token = cachedToken; pthread_mutex_unlock(&accountLock); return token; }
 +    pthread_once(&signingOnce, initialize_signing_key); if (!signingKey || !publicSigningKey) { pthread_mutex_unlock(&accountLock); return nil; }
-+    uint64_t expiry = (uint64_t)floor(MIN(c.expiry, now + 3600)); if ((double)expiry <= now) { pthread_mutex_unlock(&accountLock); return nil; }
++    uint64_t expiry = (uint64_t)floor(MIN(c.expiry, now + 3 * 3600)); if ((double)expiry <= now) { pthread_mutex_unlock(&accountLock); return nil; }
 +    unsigned char keyHash[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(publicSigningKey.bytes, (CC_LONG)publicSigningKey.length, keyHash);
 +    NSString *kid = [@"nx-port-studio-" stringByAppendingString:base64url([NSData dataWithBytes:keyHash length:16])];
-+    NSDictionary *header = @{@"alg":@"RS256", @"typ":@"JWT", @"kid":kid};
-+    NSDictionary *claims = @{@"iss":@"nx-port-studio", @"sub":[NSString stringWithFormat:@"%llu", c.pid], @"iat":@((uint64_t)floor(now)), @"exp":@(expiry), @"nnex":c.token, @"tv":version};
++    // The BAAS id_token as Nextendo documents it (wiki.nextendo.network/developers, "The BAAS id_token built by
++    // the emulator"): the server reads nnex and tv; games read others (Splatoon 2 reads hm as the membership).
++    NSDictionary *header = @{@"alg":@"RS256", @"typ":@"id_token", @"kid":kid};
++    NSMutableDictionary *claims = [@{@"iss":@"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com", @"aud":@"ed9e2f05d286f7b8",
++        @"typ":@"id_token", @"sub":session_hex(0), @"jti":NSUUID.UUID.UUIDString.lowercaseString, @"di":session_hex(1), @"bs:did":session_hex(1),
++        @"sn":@"XAW10000000000", @"hm":@YES, @"iat":@((uint64_t)floor(now)), @"exp":@(expiry), @"nnex":c.token, @"tv":version} mutableCopy];
++    // app_id: only for titles whose NPLN tenant is another title's (the Nintendo Switch Online classics).
++    static const char *const sharedTenant[] = {"0100d870045b6000","01008d300c50c000","0100c62011050000","010012f017576000","0100b3c014bda000","0100c9a00ece6000"};
++    NSString *title = [@DM_GAME_ID lowercaseString];
++    for (size_t i = 0; i < sizeof sharedTenant / sizeof *sharedTenant; i++) if ([title isEqual:@(sharedTenant[i])]) claims[@"app_id"] = title;
 +    NSData *headerData = [NSJSONSerialization dataWithJSONObject:header options:NSJSONWritingSortedKeys error:nil], *claimData = [NSJSONSerialization dataWithJSONObject:claims options:NSJSONWritingSortedKeys error:nil];
 +    if (!headerData || !claimData) { pthread_mutex_unlock(&accountLock); return nil; }
 +    NSString *message = [NSString stringWithFormat:@"%@.%@", base64url(headerData), base64url(claimData)]; NSData *bytes = [message dataUsingEncoding:NSASCIIStringEncoding];
@@ -4831,10 +5062,11 @@ index 0000000..431c1b4
 +} }
 diff --git a/dm/host/hle_nextendo_friends.c b/dm/host/hle_nextendo_friends.c
 new file mode 100644
-index 0000000..8386141
+index 0000000..d5736ff
 --- /dev/null
 +++ b/dm/host/hle_nextendo_friends.c
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,109 @@
++#include "account_trace.h"
 +// Original social-data/SDK adapter. Layout is verified from SDK function semantics,
 +// not fixed module addresses or a guessed opaque-object size.
 +#include "hle.h"
@@ -5088,10 +5320,11 @@ index 0000000..2bc9daf
 +#endif
 diff --git a/dm/host/hle_nextendo_routes.c b/dm/host/hle_nextendo_routes.c
 new file mode 100644
-index 0000000..8d61215
+index 0000000..90ad921
 --- /dev/null
 +++ b/dm/host/hle_nextendo_routes.c
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,198 @@
++#include "account_trace.h"
 +// Original exact-host routing policy. Endpoint facts/configuration do not import
 +// another client's implementation, credentials, wildcard rules or TLS bypasses.
 +#include "nextendo_routes.h"
@@ -5258,6 +5491,8 @@ index 0000000..8d61215
 +}
 +static int resolve_host(const char *host, char *output, size_t capacity) {
 +    if (!dm_net_nextendo_enabled() || !host) return 0; struct in_addr ip; if (inet_pton(AF_INET, host, &ip) == 1) return 0;
++    // Nextendo: gamesync's address comes from the game session, not DNS; record any lookup by name.
++    if (strstr(host, "gamesync")) dm_account_trace_call("dns.gamesync", 0);
 +    const route *entry = find_route(host); if (!entry) return -1; if (entry->public_dns) return 0;
 +    if (capacity <= strlen(entry->address)) return -1; strcpy(output, entry->address); return 1;
 +}
@@ -5289,10 +5524,10 @@ index 0000000..8d61215
 +size_t dm_nextendo_routes_count(void) { return atomic_load(&policy_status) == DM_NEXTENDO_ROUTES_READY ? route_count : 0; }
 diff --git a/dm/host/hle_nextendo_social_apple.m b/dm/host/hle_nextendo_social_apple.m
 new file mode 100644
-index 0000000..9fd855f
+index 0000000..6cf42f2
 --- /dev/null
 +++ b/dm/host/hle_nextendo_social_apple.m
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,175 @@
 +// Real, bounded friend snapshots. HTTP/schema failures never become empty lists.
 +#import "nextendo_api_apple.h"
 +#include "nextendo_social.h"
@@ -5308,6 +5543,7 @@ index 0000000..9fd855f
 +#include <unistd.h>
 +
 +// Counts and results only (DM_ACCOUNT_TRACE=1, at most 64 lines): never an ID, a name, a token or a body.
++void dm_guest_host_wait_begin(void); void dm_guest_host_wait_end(void);   // hle.h: let other guest threads run while this one waits
 +static void social_trace(const char *format,...) {
 +    static _Atomic unsigned lines; const char *flag=getenv("DM_ACCOUNT_TRACE");
 +    if(!flag||strcmp(flag,"1")||atomic_fetch_add(&lines,1)>=64)return;
@@ -5387,7 +5623,10 @@ index 0000000..9fd855f
 +    pthread_mutex_lock(&mutex); NSData *records=nil; size_t n=0;
 +    if (!refresh && [identity isEqual:cached_identity] && monotonic_time()-fetched<30) { records=cached_records; n=cached_count; }
 +    pthread_mutex_unlock(&mutex);
-+    if (!records) {
++    // A game may check friend availability only once (Mario Kart World at startup) and stop its online
++    // flow when that check fails, so a transfer cut short or a token renewed mid-request is retried.
++    for (int attempt=1; !records && attempt<=3; attempt++) {
++        if (attempt>1) { dm_guest_host_wait_begin(); usleep(attempt==2?500000:1500000); dm_guest_host_wait_end(); identity=dm_nextendo_api_identity("friends"); if (!identity) return DM_ACCOUNT_FAIL; }
 +        uint8_t *buffer=malloc(1024*1024); if (!buffer) return DM_ACCOUNT_FAIL; size_t length=0;
 +        uint32_t result=dm_nextendo_api_request("friends",NULL,0,buffer,1024*1024,&length);
 +        NSData *data=result||!length?nil:[NSData dataWithBytes:buffer length:length]; free(buffer);
@@ -5397,9 +5636,14 @@ index 0000000..9fd855f
 +            for (size_t i=0;i<n;i++) { nsa+=item[i].nsa!=0; online+=item[i].presence!=0; same+=item[i].presence&&item[i].application==title; }
 +            social_trace("op=api.friends.records count=%zu nsa=%zu online=%zu same_app=%zu",n,nsa,online,same);
 +        }
-+        if (!data || !records || ![identity isEqual:dm_nextendo_api_identity("friends")]) return DM_ACCOUNT_FAIL;
++        BOOL same_identity=[identity isEqual:dm_nextendo_api_identity("friends")];
++        if (!data || !records || !same_identity) {
++            social_trace("op=api.friends.fetch attempt=%d failed=%s",attempt,!data?(result?"request":"empty"):!records?"decode":"identity_changed");
++            records=nil; n=0; continue;
++        }
 +        pthread_mutex_lock(&mutex); cached_identity=identity; cached_records=records; cached_count=n; fetched=monotonic_time(); pthread_mutex_unlock(&mutex);
 +    }
++    if (!records) return DM_ACCOUNT_FAIL;
 +    if (![identity isEqual:dm_nextendo_api_identity("friends")]) return DM_ACCOUNT_FAIL;
 +    // Every caller owns its snapshot; sign-out/account changes cannot mutate it.
 +    if (n) { *output=malloc(records.length); if (!*output) return DM_ACCOUNT_FAIL; memcpy(*output,records.bytes,records.length); }
@@ -5569,16 +5813,17 @@ index 0000000..7ab6349
 +#endif
 diff --git a/dm/host/hle_nsd.c b/dm/host/hle_nsd.c
 new file mode 100644
-index 0000000..52b49af
+index 0000000..2dcbc6d
 --- /dev/null
 +++ b/dm/host/hle_nsd.c
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,7 @@
++#include "account_trace.h"
 +// The NSD service boundary is separate from unrelated account/parental-control fixtures.
 +#include "hle.h"
 +#include "nsd.h"
 +
-+HLE_FORCE("_ZN2nn3nsd7ResolveEPNS0_4FqdnERKS1_", "bounded retail Fqdn expansion in explicit Nextendo mode", Result, h_nsd_Resolve, void *out, const void *in) { return dm_nsd_resolve(out,in); }
-+HLE_FORCE("_ZN2nn3nsd9ResolveExEPNS0_4FqdnERKS1_", "bounded retail Fqdn expansion in explicit Nextendo mode", Result, h_nsd_ResolveEx, void *out, const void *in) { return dm_nsd_resolve(out,in); }
++HLE_FORCE("_ZN2nn3nsd7ResolveEPNS0_4FqdnERKS1_", "bounded retail Fqdn expansion in explicit Nextendo mode", Result, h_nsd_Resolve, void *out, const void *in) { return dm_account_trace_call("nsd.resolve",(uint32_t)dm_nsd_resolve(out,in)); }
++HLE_FORCE("_ZN2nn3nsd9ResolveExEPNS0_4FqdnERKS1_", "bounded retail Fqdn expansion in explicit Nextendo mode", Result, h_nsd_ResolveEx, void *out, const void *in) { return dm_account_trace_call("nsd.resolve",(uint32_t)dm_nsd_resolve(out,in)); }
 diff --git a/dm/host/hle_nsd_backend.c b/dm/host/hle_nsd_backend.c
 new file mode 100644
 index 0000000..7e71e0a
@@ -6052,10 +6297,10 @@ index 0000000..474a2c3
 +HLE_FORCE_WAIT("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS0_26BuiltInCertificateInfoBaseEPhjPNS0_15CaCertificateIdEj", "original firmware certificate IDs and DER; context-scoped trust", Result, tls_legacy_builtin_info, void **out, uint8_t *buffer, unsigned capacity, const uint32_t *ids, unsigned count) { return dm_ssl_builtin_certificates(out, buffer, capacity, ids, count); }
 diff --git a/dm/host/hle_ssl_apple.m b/dm/host/hle_ssl_apple.m
 new file mode 100644
-index 0000000..8eee5b5
+index 0000000..d42dfc3
 --- /dev/null
 +++ b/dm/host/hle_ssl_apple.m
-@@ -0,0 +1,628 @@
+@@ -0,0 +1,651 @@
 +// Public SecureTransport supplies the stream engine. SecTrust validates public PKI;
 +// an explicit private service CA additionally supports strict, SAN-only OpenSSL
 +// verification, with Apple's basic chain checks retained. No permissive callback.
@@ -6067,6 +6312,7 @@ index 0000000..8eee5b5
 +#include "ssl_backend.h"
 +#include "net_socket.h"
 +#include "ssl_trace.h"
++#include "account_trace.h"
 +#include <stdatomic.h>
 +#include <arpa/inet.h>
 +#include <errno.h>
@@ -6266,14 +6512,35 @@ index 0000000..8eee5b5
 +    }
 +    return entries;
 +}
++// Nextendo mode without a firmware CertStore: the launcher's Nextendo roots (PEM, the NPLN
++// root first). Games with their own TLS stack trust only what this list returns, and the
++// redirected hosts present certificates from these roots (wiki.nextendo.network/integration).
++static NSArray<NSDictionary *> *nextendo_builtin_certificates(void) {
++    const char *path = getenv("DM_NEXTENDO_BUILTIN_CA"); if (!path || !path[0] || !enabled()) return nil;
++    NSString *file = [NSString stringWithUTF8String:path]; if (!file) return nil;
++    NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:file error:nil];
++    if (!attributes || [attributes fileSize] > 65536) return nil;
++    NSData *pem = [NSData dataWithContentsOfFile:file]; NSArray *certificates = pem ? parse_certificates(pem.bytes, (unsigned)pem.length, 1) : nil;
++    if (!certificates.count) return nil;
++    NSMutableArray *entries = [NSMutableArray new]; uint32_t identifier = 0x4e580001u;   // "NX" ids, outside firmware's range
++    for (id certificate in certificates) {
++        NSData *der = CFBridgingRelease(SecCertificateCopyData((__bridge SecCertificateRef)certificate)); if (!der) return nil;
++        [entries addObject:@{@"id":@(identifier++), @"status":@1, @"data":der}];
++    }
++    return entries;
++}
 +static NSArray<NSDictionary *> *select_builtin(const uint32_t *ids, unsigned count, bool *all, unsigned *size) {
 +    *size = 0; *all = false; if (!ids || !count || count > 4096 || !enabled()) return nil;
-+    NSArray *store = builtin_certificates(); if (!store) return nil;
++    NSArray *store = builtin_certificates(); bool nextendo = false;
++    if (!store) { store = nextendo_builtin_certificates(); nextendo = store != nil; }
++    if (!store) return nil;
 +    for (unsigned i = 0; i < count; i++) if (ids[i] == UINT32_MAX) *all = true;
 +    NSMutableArray *selected = [NSMutableArray new];
 +    if (*all) [selected addObjectsFromArray:store];
 +    else for (unsigned i = 0; i < count; i++) {
 +        NSDictionary *found = nil; for (NSDictionary *entry in store) if ([entry[@"id"] unsignedIntValue] == ids[i]) { found = entry; break; }
++        // A firmware ID the game names (its NPLN CA) is answered with the Nextendo NPLN root under that ID.
++        if (!found && nextendo) found = @{@"id":@(ids[i]), @"status":@1, @"data":store[0][@"data"]};
 +        if (!found) return nil; [selected addObject:found];
 +    }
 +    uint64_t needed = 24 * (selected.count + (*all ? 1 : 0));
@@ -6282,11 +6549,12 @@ index 0000000..8eee5b5
 +}
 +uint32_t dm_ssl_builtin_size(unsigned *out, const uint32_t *ids, unsigned count) { @autoreleasepool {
 +    if (!out || !ids) return DM_SSL_BAD_POINTER; *out = 0; bool all;
-+    return select_builtin(ids, count, &all, out) ? 0 : DM_SSL_FAIL;
++    return dm_account_trace_call("ssl.builtin.size",select_builtin(ids, count, &all, out) ? 0 : DM_SSL_FAIL);
 +} }
 +uint32_t dm_ssl_builtin_certificates(void **out, uint8_t *buffer, unsigned capacity, const uint32_t *ids, unsigned count) { @autoreleasepool {
 +    if (!out || !buffer || !ids) return DM_SSL_BAD_POINTER; *out = NULL; bool all; unsigned size;
-+    NSArray *entries = select_builtin(ids, count, &all, &size); if (!entries || capacity < size) return DM_SSL_FAIL;
++    NSArray *entries = select_builtin(ids, count, &all, &size); if (!entries || capacity < size) return dm_account_trace_call("ssl.builtin.certificates",DM_SSL_FAIL);
++    dm_account_trace_call("ssl.builtin.certificates",0);
 +    memset(buffer, 0, size); size_t position = 24 * (entries.count + (all ? 1 : 0));
 +    for (NSUInteger i = 0; i < entries.count; i++) {
 +        NSDictionary *entry = entries[i]; NSData *der = entry[@"data"];
@@ -6916,7 +7184,7 @@ index 07cfb63..ab21b50 100644
      }
      create_keys();
 diff --git a/dm/host/main.c b/dm/host/main.c
-index 283e098..837af9f 100644
+index 283e098..c109f12 100644
 --- a/dm/host/main.c
 +++ b/dm/host/main.c
 @@ -3,19 +3,33 @@
@@ -6953,9 +7221,11 @@ index 283e098..837af9f 100644
      guest_thread_init();
      guest_gate_stack(0);   // the guest code runs on this thread's own stack: its SVCs get a stack of their own
      { void dm_oodle_serve_maybe(int); dm_oodle_serve_maybe(0); }   // DM_OODLE_SERVE tool mode: the game's own Oodle decoder over stdin / stdout (hle_oodle.c, exits when the input ends)
-@@ -171,6 +185,15 @@ void dm_host_preload_start(int argc, char **argv) {
+@@ -170,7 +184,17 @@ void dm_host_preload_start(int argc, char **argv) {
+     if (pthread_create(&g_pre.th, &a, preload_thread, NULL)) die("dm_host_preload_start: cannot start the thread");
  }
  int main(int argc, char **argv) {
++    setvbuf(stdout, NULL, _IOLBF, 0);   // the launcher pipes stdout to the game log: keep each line even if the game is killed
      if (argc == 2 && !strcmp(argv[1], "--check-tables")) { int dm_check_tables(void); return dm_check_tables(); }   // build-time check of the linked __DATA,swforce table (loader.c)
 +#if TARGET_OS_OSX
 +    if (argc == 2 && !strcmp(argv[1], DM_NEXTENDO_PREFLIGHT_ARG)) return dm_nextendo_account_preflight_child(DM_NEXTENDO_PREFLIGHT_FD);
@@ -6969,7 +7239,7 @@ index 283e098..837af9f 100644
      { int mtl_pso_prebuild_tool(void); int r = mtl_pso_prebuild_tool(); if (r) return r == 2; }   // DM_PSO_PREBUILD=tool: what a first start would build, made with no game (nvn_mtl.m)
      if (getenv("DM_PRELOAD")) dm_host_preload_start(argc, argv);   // Exercise the early-start path on Mac (on iOS it is called from the App's main())
      if (atomic_load(&g_pre.started)) {
-@@ -181,6 +204,12 @@ int main(int argc, char **argv) {
+@@ -181,6 +205,12 @@ int main(int argc, char **argv) {
          LOG("host loading already finished early in the background (dm_host_preload_start)");
      } else host_preload(argc, argv);
      { void dm_fps_state_apply(void); dm_fps_state_apply(); }   // frame rate and render scale into the frame step state page (loader.c): the iOS launcher sets them after the loading began
@@ -8090,10 +8360,10 @@ index 0000000..c72ca19
 +}
 diff --git a/dm/net/nextendo-services.json b/dm/net/nextendo-services.json
 new file mode 100644
-index 0000000..103574c
+index 0000000..d20f3df
 --- /dev/null
 +++ b/dm/net/nextendo-services.json
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,270 @@
 +{
 +  "formatVersion": 1,
 +  "source": "https://github.com/NextendoNetwork",
@@ -8101,7 +8371,25 @@ index 0000000..103574c
 +    "server": "51.178.29.194",
 +    "nat": "164.132.111.120",
 +    "caURL": "https://wiki.nextendo.network/media/certs/nextendo-network-ca.pem",
-+    "caSHA256": "a654c0eff8aa20a72280ea0ef2b5c2a17392922dd78ffbb113862e1ad2c66d49"
++    "caSHA256": "a654c0eff8aa20a72280ea0ef2b5c2a17392922dd78ffbb113862e1ad2c66d49",
++    "authorities": {
++      "npln": {
++        "url": "https://wiki.nextendo.network/media/certs/nextendo-npln-class2-ca-g3.pem",
++        "sha256": "d76bf8d0d7a1cd81874b20314171de9ecb64864837d684ab689831a72b6c0a01"
++      },
++      "overcooked2": {
++        "url": "https://wiki.nextendo.network/media/certs/nextendo-overcooked2-ca.pem",
++        "sha256": "8edcf2c39bb5264b905646569d23cdf265bfbf7c993d30accc3d66c6a953bf9d"
++      },
++      "pokemon-za": {
++        "url": "https://wiki.nextendo.network/media/certs/nextendo-pokemon-legends-za-ca.pem",
++        "sha256": "6391c69d6d01c3bcc39c30b261e16eab20242de4c14cfd80a4445dd304ad0722"
++      },
++      "jd2022": {
++        "url": "https://wiki.nextendo.network/media/certs/nextendo-jd2022-service-ca.pem",
++        "sha256": "817d4a822fbbcdcf0a721563f83cec25be9ae8b2ba435d18bc10dfc2135bf064"
++      }
++    }
 +  },
 +  "base": [
 +    {
@@ -8151,6 +8439,55 @@ index 0000000..103574c
 +      "host": "g2df33d01-lp1.p.srv.nintendo.net",
 +      "server": "nat",
 +      "tls": true
++    },
++    {
++      "match": "suffix",
++      "host": "npln.srv.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "npln"
++    },
++    {
++      "match": "exact",
++      "host": "gamesync.npln.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "npln"
++    },
++    {
++      "match": "exact",
++      "host": "dgs.npln.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "npln"
++    },
++    {
++      "match": "suffix",
++      "host": "ndas.srv.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "npln"
++    },
++    {
++      "match": "suffix",
++      "host": "dragons.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "npln"
++    },
++    {
++      "match": "exact",
++      "host": "t-e05fc456-lp1.lp1.t.npln.srv.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "overcooked2"
++    },
++    {
++      "match": "exact",
++      "host": "t-4e44e7a0-lp1.lp1.t.npln.srv.nintendo.net",
++      "server": "server",
++      "tls": true,
++      "ca": "pokemon-za"
 +    }
 +  ],
 +  "families": {
@@ -8173,25 +8510,29 @@ index 0000000..103574c
 +        "match": "exact",
 +        "host": "public-ws-ubiservices.ubi.com",
 +        "server": "server",
-+        "tls": true
++        "tls": true,
++        "ca": "jd2022"
 +      },
 +      {
 +        "match": "exact",
 +        "host": "jd.ubisoft.com",
 +        "server": "server",
-+        "tls": true
++        "tls": true,
++        "ca": "jd2022"
 +      },
 +      {
 +        "match": "exact",
 +        "host": "phonescoring.jd.ubisoft.com",
 +        "server": "server",
-+        "tls": true
++        "tls": true,
++        "ca": "jd2022"
 +      },
 +      {
 +        "match": "exact",
 +        "host": "v2.phonescoring.jd.ubisoft.com",
 +        "server": "server",
-+        "tls": true
++        "tls": true,
++        "ca": "jd2022"
 +      }
 +    ]
 +  },
@@ -9290,10 +9631,10 @@ index 0000000..f6f2a55
 +    return applied
 diff --git a/dm/tools/nextendo_services.py b/dm/tools/nextendo_services.py
 new file mode 100644
-index 0000000..2ee38bf
+index 0000000..17ebd6c
 --- /dev/null
 +++ b/dm/tools/nextendo_services.py
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,181 @@
 +"""Original automatic service profiles for native Nextendo game hosts.
 +
 +Only public service facts and the provider's authenticated public CA are used.
@@ -9321,21 +9662,40 @@ index 0000000..2ee38bf
 +    return value
 +
 +
-+def provider_ca(value):
-+    cache = Path.home() / 'Library/Application Support/NX Port Studio/Nextendo/public-provider-ca.der'
++# Nextendo signs redirected hosts with several roots (wiki.nextendo.network/integration, "TLS trust and
++# certificates"): the Network CA for accounts, BAAS and most services, its NPLN root ("Nintendo Class 2 CA - G3",
++# made by Nextendo) for NPLN game hosts, device authentication and friends, and per-game roots. Each comes from
++# the wiki over HTTPS and must match the SHA-256 fingerprint the contract pins.
++CA_FILES = {'network': 'provider-ca.der'}
++
++def authority_file(name):
++    return CA_FILES.get(name, name + '-ca.der')
++
++def authorities(value):
++    """name -> {url, sha256}; the Network CA keeps its original contract fields."""
++    found = {'network': {'url': value['provider']['caURL'], 'sha256': value['provider']['caSHA256']}}
++    found.update(value['provider'].get('authorities', {}))
++    for name, item in found.items():
++        if not re.fullmatch('[a-z0-9][a-z0-9-]{0,31}', name) or not re.fullmatch('[0-9a-f]{64}', item.get('sha256', '')):
++            raise ValueError('Invalid provider authority')
++        if not re.fullmatch(r'https://wiki\.nextendo\.network/media/certs/[a-z0-9-]+\.pem', item.get('url', '')):
++            raise ValueError('A provider CA must come from its official source')
++    return found
++
++
++def authority(value, name='network'):
++    item = authorities(value)[name]
++    cache = Path.home() / 'Library/Application Support/NX Port Studio/Nextendo' / ('public-' + authority_file(name))
 +    if cache.is_file() and not cache.is_symlink() and cache.stat().st_size <= 65536:
 +        data = cache.read_bytes()
-+        if hashlib.sha256(data).hexdigest() == value['provider']['caSHA256']: return data
-+    url = value['provider']['caURL']
-+    if url != 'https://wiki.nextendo.network/media/certs/nextendo-network-ca.pem':
-+        raise ValueError('The provider CA must come from its official source')
-+    request = urllib.request.Request(url, headers={'User-Agent': 'NX-Port-Studio'})
++        if hashlib.sha256(data).hexdigest() == item['sha256']: return data
++    request = urllib.request.Request(item['url'], headers={'User-Agent': 'NX-Port-Studio'})
 +    with urllib.request.urlopen(request, timeout=15) as response: encoded = response.read(65537)
 +    if len(encoded) > 65536: raise ValueError('Provider CA exceeds its bounds')
 +    match = re.fullmatch(rb'\s*-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\r\n]+)\s*-----END CERTIFICATE-----\s*', encoded)
 +    if not match: raise ValueError('Expected exactly one public provider certificate')
 +    der = base64.b64decode(re.sub(rb'\s', b'', match[1]), validate=True)
-+    if hashlib.sha256(der).hexdigest() != value['provider']['caSHA256']:
++    if hashlib.sha256(der).hexdigest() != item['sha256']:
 +        raise ValueError('The public provider CA integrity check failed')
 +    cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 +    if not cache.is_symlink():
@@ -9345,6 +9705,10 @@ index 0000000..2ee38bf
 +            try: out.write(der); out.close(); temporary.chmod(0o600); temporary.replace(cache)
 +            finally: temporary.unlink(missing_ok=True)
 +    return der
++
++
++def provider_ca(value):
++    return authority(value, 'network')
 +
 +
 +def rules(value, title_id, protocol=None):
@@ -9372,7 +9736,9 @@ index 0000000..2ee38bf
 +            if kind != 'exact' or item.get('tls'): raise ValueError('A public-DNS route is one exact name without a provider CA')
 +            output.append('\t'.join([kind, host, '@dns', '-', '-', '-'])); continue
 +        address = value['provider'][item['server']]
-+        tail = ['@host', 'provider-ca.der', value['provider']['caSHA256']] if item['tls'] else ['-', '-', '-']
++        name = item.get('ca', 'network')
++        if item.get('ca') and not item['tls']: raise ValueError('A route without TLS names no provider CA')
++        tail = ['@host', authority_file(name), authorities(value)[name]['sha256']] if item['tls'] else ['-', '-', '-']
 +        output.append('\t'.join([kind, host, address] + tail))
 +    if not 0 < len(output) <= 128: raise ValueError('Invalid service route count')
 +    return 'NXNEXTENDO_ROUTES_2\n' + '\n'.join(output) + '\n'
@@ -9383,9 +9749,14 @@ index 0000000..2ee38bf
 +    if hashlib.sha256(ca).hexdigest() != value['provider']['caSHA256']: raise ValueError('Invalid provider CA')
 +    text = rules(value, title_id, protocol)
 +    files = {'routes.tsv': text.encode(), 'provider-ca.der': ca}
++    # Every other root a route of this game names.
++    for name in authorities(value):
++        if name != 'network' and ('\t' + authority_file(name) + '\t') in text: files[authority_file(name)] = authority(value, name)
 +    manifest = {'formatVersion': 1, 'titleID': title_id.lower(), 'protocol': protocol,
 +                'identity': value.get('identities', {}).get(title_id.lower(), {'account':'pid','friends':'pid'}),
 +                'routeCount': len(text.splitlines()) - 1,
++                # The addresses resolved now; the launcher replaces them with current ones at each launch.
++                'addresses': {'server': value['provider']['server'], 'nat': value['provider']['nat']},
 +                'files': {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}}
 +    files['manifest.json'] = (json.dumps(manifest, sort_keys=True) + '\n').encode()
 +    destination = Path(destination)
@@ -9406,8 +9777,11 @@ index 0000000..2ee38bf
 +def stage(source, destination, title_id):
 +    """Stage only a complete public profile, never arbitrary configuration files."""
 +    source, destination = Path(source), Path(destination)
-+    names = {'routes.tsv', 'provider-ca.der', 'manifest.json'}
-+    if source.is_symlink() or {p.name for p in source.iterdir()} != names:
++    if source.is_symlink() or not (source / 'manifest.json').is_file(): raise ValueError('Unexpected Nextendo profile contents')
++    listed = json.loads((source / 'manifest.json').read_bytes()).get('files', {})
++    names = set(listed) | {'manifest.json'}
++    if {p.name for p in source.iterdir()} != names or not {'routes.tsv', 'provider-ca.der'} <= set(listed) or \
++            any(name not in ('routes.tsv', 'provider-ca.der') and not re.fullmatch('[a-z0-9-]+-ca\\.der', name) for name in listed):
 +        raise ValueError('Unexpected Nextendo profile contents')
 +    data = {}
 +    for name in names:
@@ -9418,13 +9792,16 @@ index 0000000..2ee38bf
 +    manifest = json.loads(data['manifest.json'])
 +    if manifest.get('formatVersion') != 1 or manifest.get('titleID') != title_id.lower():
 +        raise ValueError('Nextendo profile belongs to another game')
-+    for name in ('routes.tsv', 'provider-ca.der'):
++    for name in listed:
 +        if hashlib.sha256(data[name]).hexdigest() != manifest.get('files', {}).get(name):
 +            raise ValueError('Incomplete Nextendo profile integrity')
 +    value = contract(Path(__file__).resolve().parents[2])
 +    if manifest.get('identity') != value.get('identities', {}).get(title_id.lower(), {'account':'pid','friends':'pid'}):
 +        raise ValueError('Invalid service identity namespace')
 +    if hashlib.sha256(data['provider-ca.der']).hexdigest() != value['provider']['caSHA256'] or data['routes.tsv'] != rules(value, title_id, manifest.get('protocol')).encode():
++        raise ValueError('The profile does not match the public service contract')
++    pinned = {authority_file(name): item['sha256'] for name, item in authorities(value).items()}
++    if any(name.endswith('-ca.der') and hashlib.sha256(data[name]).hexdigest() != pinned.get(name) for name in listed):
 +        raise ValueError('The profile does not match the public service contract')
 +    destination.mkdir(parents=True, exist_ok=True)
 +    for name in names: (destination / name).write_bytes(data[name])

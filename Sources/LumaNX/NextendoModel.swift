@@ -23,11 +23,12 @@ import SwiftUI
     static func validClientID(_ id: String) -> Bool {
         id.range(of: "^nxc_[A-Za-z0-9_-]{3,128}$", options: .regularExpression) != nil
     }
-    func verifyDeveloperNetworkConfiguration() async throws {
+    @discardableResult
+    func verifyDeveloperNetworkConfiguration() async throws -> NextendoNetworkConfiguration {
         guard !busy else { throw NextendoError.authorizationUnavailable }
         busy = true
         defer { busy = false }
-        try await service.verifyDeveloperNetworkConfiguration()
+        return try await service.verifyDeveloperNetworkConfiguration()
     }
     /// A nil credential means there is no signed-in account. Renewal failures
     /// are reported to the caller so it can distinguish them from sign-out.

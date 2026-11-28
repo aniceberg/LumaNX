@@ -374,11 +374,17 @@ final class WorkerOutput: @unchecked Sendable {
                 self.error = NextendoModel.describe(error)
                 return
             }
+            // Current server names, NPLN hosts and CA (network-config); optional: the build's own routes are
+            // used if this fails, and the Worker still looks the server addresses up at launch.
+            var network: [String:Any]? = nil
+            if credential != nil { network = (try? await nextendo.verifyDeveloperNetworkConfiguration())?.request }
             checkingLaunchAccount = false
             guard !executionBusy, queue.isEmpty, library == preferences.library,
                   engineDir == preferences.onlineEngineDir else { return }
             if let credential {
-                let id = worker("launch",extra:request.merging(["gameId":game.id,"gameLanguage":gameLanguage(for:game.id).rawValue,"credentialPipe":true]) {$1},credential:credential)
+                var extra: [String:Any] = ["gameId":game.id,"gameLanguage":gameLanguage(for:game.id).rawValue,"credentialPipe":true]
+                if let network { extra["nextendoNetwork"] = network }
+                let id = worker("launch",extra:request.merging(extra) {$1},credential:credential)
                 executionTask = id
                 if credentialWriters[id] != nil { credentialRenewals[id] = renewCredentials(for:id) }
             } else if offlineWhenSignedOut, game.ready == true {

@@ -269,6 +269,39 @@ public struct NextendoSession: Codable, Equatable, Sendable, CustomStringConvert
     }
 }
 
+/// The public parts of `network-config` a launch uses. Malformed fields are dropped, never passed on.
+public struct NextendoNetworkConfiguration: Sendable, Equatable {
+    public let serverHost: String?
+    public let natHost: String?
+    public let nplnHosts: [String]
+    public let caPEM: String?
+    public init(serverHost: String?, natHost: String?, nplnHosts: [String], caPEM: String?) {
+        self.serverHost = serverHost; self.natHost = natHost; self.nplnHosts = nplnHosts; self.caPEM = caPEM
+    }
+    init(_ value: [String: Any]) {
+        func host(_ any: Any?) -> String? {
+            guard let text = (any as? String)?.lowercased(), (1...253).contains(text.count),
+                  text.range(of: #"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"#, options: .regularExpression) != nil
+            else { return nil }
+            return text
+        }
+        var hosts: [String] = []
+        for case let game as [String: Any] in (value["npln"] as? [String: Any])?.values.map({ $0 }) ?? [] {
+            for case let name as String in game["hosts"] as? [Any] ?? [] { if let name = host(name), !hosts.contains(name) { hosts.append(name) } }
+        }
+        let pem = (value["ca_pem"] as? String).flatMap { $0.utf8.count <= 65_536 && $0.contains("-----BEGIN CERTIFICATE-----") ? $0 : nil }
+        self.init(serverHost: host(value["server_host"]), natHost: host(value["nat_host"]), nplnHosts: Array(hosts.sorted().prefix(64)), caPEM: pem)
+    }
+    /// The Worker request form.
+    public var request: [String: Any] {
+        var out: [String: Any] = ["nplnHosts": nplnHosts]
+        if let serverHost { out["serverHost"] = serverHost }
+        if let natHost { out["natHost"] = natHost }
+        if let caPEM { out["caPem"] = caPEM }
+        return out
+    }
+}
+
 public struct NextendoAccountSummary: Sendable, Equatable {
     public let tokenKind: NextendoTokenKind
     public let identity: NextendoIdentity?
@@ -408,7 +441,10 @@ public actor NextendoAccountService {
     public func currentAccount() throws -> NextendoAccountSummary? { try store.load()?.summary(at: now()) }
     /// The provider requires the application's OAuth grant for this endpoint.
     /// The credential and provider response stay on the Swift side of the worker boundary.
-    public func verifyDeveloperNetworkConfiguration() async throws {
+    /// What a launch needs from `GET /api/developers/network-config`: the server and NAT host names, the
+    /// NPLN host names listed for some games, and the certificate authority (no tokens).
+    @discardableResult
+    public func verifyDeveloperNetworkConfiguration() async throws -> NextendoNetworkConfiguration {
         guard try await prepareGameAccount() != nil,
               let grant = try store.load()?.renewal, grant.expiresAt > now(),
               grant.scopes.contains("game.matchmaking") else { throw NextendoError.authorizationDenied }
@@ -425,6 +461,7 @@ public actor NextendoAccountService {
               let configuration = try? JSONSerialization.jsonObject(with:response.data) as? [String:Any],
               !configuration.isEmpty, configuration["error"] == nil else { throw NextendoError.invalidResponse }
         guard try store.load()?.renewal == grant else { throw NextendoError.authorizationUnavailable }
+        return NextendoNetworkConfiguration(configuration)
     }
     public func gameLaunchCredential() throws -> Data {
         guard let session = try store.load(), session.summary(at: now()).hasNEXCredential else {
