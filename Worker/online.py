@@ -4,7 +4,7 @@ Public service data is fetched only while preparing a Nextendo build. Account
 tokens stay in Keychain and never enter requests, jobs, logs or game bundles.
 """
 from __future__ import annotations
-import os, plistlib, shutil, subprocess, sys
+import os, plistlib, re, shutil, subprocess, sys
 from pathlib import Path
 from core import Failure, chain_of, clone, clone_tree, contained, digest, read
 
@@ -17,6 +17,33 @@ def enabled(c): return getattr(c,'r',{}).get('network') == MODE
 # LumaNX writes this, then length-prefixed launch credentials: the first at launch, renewed ones
 # before the OAuth access token expires (dm/host/hle_nextendo_apple.m reads the same format).
 CREDENTIAL_STREAM = b'NXCRED1\n'
+
+def engine_version(root):
+    """The Nextendo engine's version from nextendo-engine.json (scripts/make_online_engine.py), or None."""
+    value = read(Path(root)/'nextendo-engine.json', {})
+    version = value.get('version') if isinstance(value, dict) else None
+    return version if isinstance(version, str) and re.fullmatch(r'\d+\.\d+\.\d+', version) else None
+
+def newer_engine(current, built):
+    """True when `current` is a newer engine than the one a build recorded; a build without
+    a recorded version predates engine versioning, so any versioned engine is newer."""
+    if not current: return False
+    if not built or not re.fullmatch(r'\d+\.\d+\.\d+', str(built)): return True
+    return tuple(map(int, current.split('.'))) > tuple(map(int, built.split('.')))
+
+# The engine logs each error screen a game asks for (dm/host/hle_error.c, hle_misc.c, hle_offline.c):
+# an ErrorCode as "2306-0502", or a Result whose module and description make the code 2000+module-description.
+_ERROR_CODE = re.compile(r'(?:game asks to show (?:an error|a network service error)(?: \(ErrorResultVariant\): tag=2 code=|: ))(\d{4})-(\d{4})\b')
+_ERROR_RESULT = re.compile(r'(?:game asks to show an error \(ErrorResultVariant\): tag=1 result=|err::Show(?:NetworkService)?Error Result=)(0x[0-9a-fA-F]+)\b')
+def game_error_code(line):
+    """The error code a game's error screen shows, from one engine log line, or None."""
+    if (m := _ERROR_CODE.search(line)):
+        return f'{m[1]}-{m[2]}' if m[1] != '0000' or m[2] != '0000' else None
+    if (m := _ERROR_RESULT.search(line)):
+        result = int(m[1], 16) & 0xffffffff
+        module, description = result & 0x1ff, (result >> 9) & 0x1fff
+        return f'{2000 + module:04d}-{description:04d}' if result and module else None
+    return None
 
 def _read_exact(stream, size):
     data = b''

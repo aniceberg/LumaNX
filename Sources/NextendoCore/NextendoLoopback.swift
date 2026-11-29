@@ -113,7 +113,7 @@ public final class NextendoLoopbackServer: NextendoCallbackReceiver, @unchecked 
               let callback = URL(string: "http://127.0.0.1:\(redirect.port!)\(parts[1])") else {
             reply(connection, status: "400 Bad Request", message: "Invalid sign-in response."); return
         }
-        reply(connection, status: "200 OK", message: "Sign-in response received. Return to NX Port Studio.")
+        reply(connection, status: "200 OK", message: "Sign-in response received. Return to LumaNX.")
         finish(.success(callback))
     }
     private func reply(_ connection: NWConnection, status: String, message: String) {

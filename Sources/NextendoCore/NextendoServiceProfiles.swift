@@ -99,7 +99,7 @@ public actor NextendoServiceProfileService {
            size <= 65_536, let bytes = try? Data(contentsOf: cache), let verified = try? contract.certificate(bytes) { ca = verified }
         if ca == nil {
             var request = URLRequest(url: URL(string: contract.provider.caURL)!)
-            request.setValue("NX-Port-Studio", forHTTPHeaderField: "User-Agent")
+            request.setValue("LumaNX", forHTTPHeaderField: "User-Agent")
             let response = try await client.send(request)
             guard response.statusCode == 200 else { throw NextendoServiceProfileError.unavailable }
             ca = try contract.certificate(response.data)

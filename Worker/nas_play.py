@@ -166,7 +166,7 @@ def publish(c):
                      inputConfig=manifest.get('inputConfig', True))
         if not manifest.get('artifacts'):
             entry['artifactInventory'] = expected
-        entry.update({key: manifest[key] for key in ('internalVersion', 'retailVersion', 'retailVersionSource') if key in manifest})
+        entry.update({key: manifest[key] for key in ('internalVersion', 'retailVersion', 'retailVersionSource', 'nextendoEngineVersion') if key in manifest})
         if slot:
             entry['slot'] = slot
         game['nasRuntime'] = entry

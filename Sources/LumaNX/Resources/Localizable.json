@@ -4222,5 +4222,85 @@
   {
     "source": "未能读取 Nextendo 启动凭据，请重新启动游戏。",
     "en": "Could not read the Nextendo launch credential. Start the game again."
+  },
+  {
+    "source": "Nextendo 不认识此账户。",
+    "en": "Nextendo does not recognize this account."
+  },
+  {
+    "source": "此 Nextendo 账户已停用。",
+    "en": "This Nextendo account is disabled."
+  },
+  {
+    "source": "此 Nextendo 账户已被暂停。",
+    "en": "This Nextendo account is suspended."
+  },
+  {
+    "source": "Nextendo 账户的电子邮件地址尚未验证。",
+    "en": "The e-mail address of this Nextendo account is not verified yet."
+  },
+  {
+    "source": "Nextendo 账户尚未关联 Discord，联机需要关联。",
+    "en": "This Nextendo account has no linked Discord account, which online play requires."
+  },
+  {
+    "source": "此 Nextendo 账户已在另一台设备上联机。",
+    "en": "This Nextendo account is already online on another device."
+  },
+  {
+    "source": "Nextendo 拒绝了联机。",
+    "en": "Nextendo refused online play."
+  },
+  {
+    "source": "此设备的 Nextendo 会话已在网站上撤销。请在设置中退出 Nextendo 并重新登录。",
+    "en": "This device's Nextendo session was revoked on the website. Sign out of Nextendo in Settings and sign in again."
+  },
+  {
+    "source": "此设备的 Nextendo 会话已在网站上撤销。当前凭据到期后联机将停止；请退出游戏，然后在设置中重新登录 Nextendo。",
+    "en": "This device's Nextendo session was revoked on the website. Online play stops when the current credential expires; quit the game, then sign in to Nextendo again in Settings."
+  },
+  {
+    "source": "游戏显示了错误",
+    "en": "The game showed an error"
+  },
+  {
+    "source": "打开错误说明",
+    "en": "Open error page"
+  },
+  {
+    "source": "错误代码",
+    "en": "Error code"
+  },
+  {
+    "source": "Nextendo 的错误说明页面解释了此代码。",
+    "en": "Nextendo's error page explains this code."
+  },
+  {
+    "source": "Nextendo 尚未记录此代码；错误列表中可能有类似的情况。",
+    "en": "Nextendo has not documented this code yet; the error list may have a similar case."
+  },
+  {
+    "source": "Nextendo 引擎 %@",
+    "en": "Nextendo engine %@"
+  },
+  {
+    "source": "引擎 %@",
+    "en": "Engine %@"
+  },
+  {
+    "source": "已有新版 Nextendo 引擎 %@。请使用“重新检查并准备”更新联机版本。",
+    "en": "Nextendo engine %@ is available. Use “Check & prepare again” to update the online build."
+  },
+  {
+    "source": "Nextendo 引擎可更新至 %@",
+    "en": "Nextendo engine %@ available"
+  },
+  {
+    "source": "联机版本使用较旧的 Nextendo 引擎构建。请使用“重新检查并准备”更新。",
+    "en": "The online build was made with an older Nextendo engine. Use “Check & prepare again” to update it."
+  },
+  {
+    "source": "Nextendo · 引擎可更新",
+    "en": "Nextendo · Engine update"
   }
 ]

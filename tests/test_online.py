@@ -358,4 +358,37 @@ class OnlineEngineToolsTests(unittest.TestCase):
     def test_offline_build_does_not_touch_online_tools(self):
         self.assertEqual(self.run_main(None),['lock','build'])
 
+class GameErrorCodeTests(unittest.TestCase):
+    def test_error_codes_and_results(self):
+        cases={'[dm] game asks to show an error: 2306-0502':'2306-0502',
+               '[dm] game asks to show a network service error: 2618-0201':'2618-0201',
+               '[dm] game asks to show an error (ErrorResultVariant): tag=2 code=2321-2304':'2321-2304',
+               '[dm] game asks to show an error (ErrorResultVariant): tag=1 result=0x00270141':'2321-4992',
+               '[dm] err::ShowError Result=0x2a2 (module 162, description 1)':'2162-0001',
+               '[dm] err::ShowNetworkServiceError Result=0x2ccb (module 203, description 22)':'2203-0022'}
+        for line,code in cases.items(): self.assertEqual(online.game_error_code(line),code,line)
+    def test_ignores_other_lines(self):
+        for line in ('[dm] err::ShowError Result=0x0 (module 0, description 0)','[dm] game asks to show an error: 0000-0000',
+                     '[dm] game asks to show an error (ErrorResultVariant): tag=0 (no decoded payload)','net: connect port=2306-0502',''):
+            self.assertIsNone(online.game_error_code(line),line)
+
+class EngineVersionTests(unittest.TestCase):
+    def test_version_record_names_the_current_patch(self):
+        import hashlib, json, re
+        record=json.loads((ROOT/'scripts/patches/nextendo/version.json').read_text())
+        self.assertRegex(record['version'],r'^\d+\.\d+\.\d+$')
+        self.assertEqual(record['patchSHA256'],hashlib.sha256((ROOT/'scripts/patches/nextendo/engine.patch').read_bytes()).hexdigest(),
+                         'engine.patch changed: raise the version in scripts/patches/nextendo/version.json and update patchSHA256')
+    def test_newer_engine(self):
+        self.assertTrue(online.newer_engine('1.0.0',None))          # built before engine versioning
+        self.assertFalse(online.newer_engine('1.0.0','1.0.0'))
+        self.assertTrue(online.newer_engine('1.10.0','1.2.0'))
+        self.assertFalse(online.newer_engine('1.2.0','1.10.0'))
+        self.assertFalse(online.newer_engine(None,'1.0.0'))
+    def test_engine_version_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); self.assertIsNone(online.engine_version(root))
+            (root/'nextendo-engine.json').write_text('{"version":"1.2.3"}'); self.assertEqual(online.engine_version(root),'1.2.3')
+            (root/'nextendo-engine.json').write_text('{"version":"latest"}'); self.assertIsNone(online.engine_version(root))
+
 if __name__=='__main__':unittest.main()

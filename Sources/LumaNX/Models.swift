@@ -54,6 +54,10 @@ struct Game: Codable, Identifiable {
     var restoreSize: Int64?
     var sourceKind: String?
     var onlineReady: Bool?
+    /// The Nextendo engine version the online build was made with (nil before engine versioning).
+    var onlineEngineVersion: String?
+    /// The selected engine's version, when it is newer than the one the online build was made with.
+    var nextendoEngineUpdate: String?
     /// The online build is also what offline play runs (no local offline build).
     var offlineFromOnline: Bool?
     var onlinePreparation: OnlinePreparation?

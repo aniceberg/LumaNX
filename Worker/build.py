@@ -380,6 +380,7 @@ def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shar
     manifest['assetCompression']=requested
     if online.enabled(c):
         if not loose: manifest['onlineImageReader']=True
+        if (version:=online.engine_version(c.engine)): manifest['nextendoEngineVersion']=version
         host_bytes=(stage/'dmhost').read_bytes()
         if b'DM_NEXTENDO_CREDENTIAL_PIPE\0' in host_bytes:
             manifest['nextendoCredentialPipe']=True
@@ -721,7 +722,11 @@ def launch(c):
             if online.enabled(c) and c.r.get('credentialPipe') is True:
                 sys.stdin.close()
             launch_options={}
-        try: c.run([host,runtime/'modules'],log,env,cwd=temp,**launch_options)
+        shown=set()
+        def error_screen(line):
+            code=online.game_error_code(line)
+            if code and code not in shown and len(shown)<16: shown.add(code); c.emit('gameError',code=code)
+        try: c.run([host,runtime/'modules'],log,env,cwd=temp,on_line=error_screen,**launch_options)
         except Failure as error:
             with log.open('rb') as f:
                 f.seek(max(0,log.stat().st_size-16384)); tail=f.read().decode(errors='replace')

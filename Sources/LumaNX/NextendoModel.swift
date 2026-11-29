@@ -30,6 +30,23 @@ import SwiftUI
         defer { busy = false }
         return try await service.verifyDeveloperNetworkConfiguration()
     }
+    // Device session (wiki.nextendo.network/integration, "Step 5"). These never take `busy`:
+    // they run beside a game and must not block sign-in or credential renewal.
+    func markGameSession() async throws { try await service.markGameSession() }
+    func gameSessionStatus() async throws -> NextendoSessionStatus { try await service.gameSessionStatus() }
+    func gameOnlineStatus() async throws -> NextendoOnlineStatus { try await service.gameOnlineStatus() }
+    /// The player-facing reason for an `online-status` refusal.
+    nonisolated static func onlineRefusal(_ reason: String?) -> String {
+        switch reason {
+        case "unknown": return "Nextendo 不认识此账户。"
+        case "disabled": return "此 Nextendo 账户已停用。"
+        case "suspended": return "此 Nextendo 账户已被暂停。"
+        case "unverified": return "Nextendo 账户的电子邮件地址尚未验证。"
+        case "discord_unlinked": return "Nextendo 账户尚未关联 Discord，联机需要关联。"
+        case "elsewhere": return "此 Nextendo 账户已在另一台设备上联机。"
+        default: return "Nextendo 拒绝了联机。"
+        }
+    }
     /// A nil credential means there is no signed-in account. Renewal failures
     /// are reported to the caller so it can distinguish them from sign-out.
     func gameLaunchCredential() async throws -> Data? {
@@ -181,6 +198,7 @@ struct NextendoLibraryStatus: View {
         }
         guard model.account != nil else { return ("Nextendo · 未登录", "person.crop.circle") }
         guard store.preferences.onlineEngineDir != nil else { return ("Nextendo · 需要联机引擎", "gearshape") }
+        if store.selected?.onlineReady == true, store.selected?.nextendoEngineUpdate != nil { return ("Nextendo · 引擎可更新", "arrow.up.circle") }
         let onlineReady = store.selected.map { $0.onlineReady == true }
             ?? store.games.contains { $0.onlineReady == true }
         return onlineReady ? ("Nextendo · 联机就绪", "checkmark.circle.fill") : ("Nextendo · 已登录", "network")
@@ -216,6 +234,9 @@ struct NextendoPanel: View {
             HStack {
                 Image(systemName: "folder").foregroundStyle(WorkspacePalette.accent)
                 Text(store.preferences.onlineEngineDir.map { URL(fileURLWithPath: $0).lastPathComponent } ?? L("未选择")).lineLimit(1)
+                if let version = NextendoEngineIdentity.version(in: store.preferences.onlineEngineDir) {
+                    Text(String(format:L("引擎 %@"),version)).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button(L("选择联机引擎…"), action: store.chooseOnlineEngine)
                 Button(L("准备联机引擎"), action: store.prepareOnlineEngine).disabled(!store.canManageToolchain || store.preferences.onlineEngineDir == nil)
@@ -223,5 +244,38 @@ struct NextendoPanel: View {
             if !store.canManageToolchain { Text(L("请先退出游戏或等待当前任务结束，再准备联机引擎。")).font(.caption).foregroundStyle(.orange) }
             Text(L("联机版本使用独立引擎与运行文件，但与离线版本共用存档；每次准备前会自动备份。")).font(.caption).foregroundStyle(.secondary)
         }.task { await model.reload() }
+    }
+}
+
+/// An error screen a game showed during online play, with Nextendo's explanation page.
+struct NextendoGameAlert: Identifiable, Equatable {
+    let code: String
+    let refusal: String?
+    var id: String { code }
+    /// Codes with their own page on wiki.nextendo.network/errors (2026-11-29); others open the list.
+    static let documented: Set<String> = ["2618-0521","2618-0502","2618-0006","2306-0103","2306-0502","2122-2403","2306-0401",
+        "2002-6400","2618-0201","2321-4992","2321-2304","2618-0510","2124-0210","2210-1024","2306-0318","2306-0322",
+        "2306-0802","2306-0803","2306-0804","2306-0805","2306-0806","2306-0807","2306-0808","2306-0809","2306-0810",
+        "2306-0811","2306-0818","2306-0819","2306-0820","2306-1201","2306-1204"]
+    static func valid(_ code: String) -> Bool { code.range(of:#"^\d{4}-\d{4}$"#,options:.regularExpression) != nil }
+    var page: URL {
+        URL(string: "https://wiki.nextendo.network/errors" + (Self.documented.contains(code) ? "/" + code : ""))!
+    }
+    var message: String {
+        var lines = [L("错误代码") + " " + code]
+        if let refusal { lines.append(L(refusal)) }
+        lines.append(L(Self.documented.contains(code) ? "Nextendo 的错误说明页面解释了此代码。" : "Nextendo 尚未记录此代码；错误列表中可能有类似的情况。"))
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// The Nextendo engine's version record (nextendo-engine.json, written by scripts/make_online_engine.py).
+enum NextendoEngineIdentity {
+    static func version(in folder: String?) -> String? {
+        guard let folder, let data = try? Data(contentsOf: URL(fileURLWithPath: folder).appendingPathComponent("nextendo-engine.json")),
+              data.count <= 4096, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let version = object["version"] as? String,
+              version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil else { return nil }
+        return version
     }
 }

@@ -66,6 +66,11 @@ struct ContentView: View {
                 Button(L("复制错误摘要")) {store.copyDiagnostic(diagnostic)}
             } else {Button(L("打开日志")) {store.reveal(store.diagnosticLogURL(nil))}}
         } message: {Text(store.failureMessage)}
+        // A second alert on its own view: SwiftUI presents one alert per view.
+        .background(Color.clear.alert(L("游戏显示了错误"),isPresented:Binding(get:{!store.showOnboarding && store.gameAlert != nil},set:{if !$0 {store.gameAlert=nil}}),presenting:store.gameAlert) { alert in
+            Button(L("打开错误说明")) { NSWorkspace.shared.open(alert.page); store.gameAlert=nil }
+            Button(L("知道了"),role:.cancel) { store.gameAlert=nil }
+        } message: { alert in Text(alert.message) })
         .overlay(alignment:.top) { if let notice = store.notice { HStack { Image(systemName:"checkmark.circle.fill").foregroundStyle(Brand.accent); Text(L(notice)); Button {store.notice=nil} label:{Image(systemName:"xmark")}.buttonStyle(.plain).accessibilityLabel(L("关闭提示")) }.padding().glassSurface().padding().task(id:notice) {
             do {try await Task.sleep(nanoseconds:6_000_000_000)} catch {return}
             if store.notice==notice {store.notice=nil}
@@ -159,6 +164,10 @@ struct GameDetail: View {
             if game.needsPreparation==true {
                 Label(L("有更新待准备"),systemImage:"arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.secondary)
                     .help(L("新增内容或引擎更新尚未准备；启动将使用上次成功版本。"))
+            }
+            if game.onlineReady==true, let newer=game.nextendoEngineUpdate {
+                Label(String(format:L("Nextendo 引擎可更新至 %@"),newer),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
+                    .help(L("联机版本使用较旧的 Nextendo 引擎构建。请使用“重新检查并准备”更新。"))
             }
             if game.sourceKind=="dump" {
                 Label(L("已解包游戏 · 仅 Mac · 实验性"),systemImage:"desktopcomputer").font(.caption).foregroundStyle(.secondary)
@@ -400,6 +409,13 @@ struct GameDetail: View {
                 .help(L("为此游戏准备 Nextendo 多人联机。复用匹配的已编译着色器，并共享现有存档。"))
             }
             VStack(alignment:.leading,spacing:4) {
+                if game.onlineReady == true, let engine = game.onlineEngineVersion {
+                    Text(String(format:L("Nextendo 引擎 %@"),engine))
+                }
+                if game.onlineReady == true, let newer = game.nextendoEngineUpdate {
+                    Label(String(format:L("已有新版 Nextendo 引擎 %@。请使用“重新检查并准备”更新联机版本。"),newer),systemImage:"arrow.up.circle")
+                        .foregroundStyle(.orange)
+                }
                 if let version = status.installedVersion {
                     Text(String(format:L("已安装版本 %@"),version))
                     if status.installedVersionNotAccepted { Text(L("Nextendo 不支持已安装版本。")) }

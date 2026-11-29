@@ -13,6 +13,20 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE, PATCH = ROOT/'Engine/nxnative', ROOT/'scripts/patches/nextendo/engine.patch'
+VERSION = ROOT/'scripts/patches/nextendo/version.json'
+IDENTITY = 'nextendo-engine.json'   # beside dm/ in the made engine; outside the engine fingerprint (dm, scripts, LICENSE)
+
+
+def identity():
+    """The engine's version record. Every change to engine.patch needs a new version: the record names the
+    exact patch it describes, so a patch without a version bump is refused here and in the tests."""
+    import hashlib, json, re
+    record = json.loads(VERSION.read_text())
+    if not re.fullmatch(r'\d+\.\d+\.\d+', str(record.get('version', ''))):
+        raise SystemExit('scripts/patches/nextendo/version.json needs a version like 1.0.0')
+    if record.get('patchSHA256') != hashlib.sha256(PATCH.read_bytes()).hexdigest():
+        raise SystemExit('engine.patch changed: raise the version in scripts/patches/nextendo/version.json and update patchSHA256')
+    return record
 
 
 def chain(root):
@@ -21,6 +35,7 @@ def chain(root):
 
 def make(target, profiles=()):
     if target.exists(): raise SystemExit(f'{target} already exists; choose a new folder')
+    record = identity()
     partial = target.with_name(target.name + '.partial')
     shutil.rmtree(partial, ignore_errors=True)
     shutil.copytree(BASE, partial)
@@ -32,6 +47,8 @@ def make(target, profiles=()):
         if not (profile/'game.tsv').is_file(): raise SystemExit(f'{profile} is not a game profile')
         shutil.copytree(profile, partial/'dm/games'/profile.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns('c1_full.tsv', 'cb_extent.tsv', '__pycache__'))
     if chain(partial) != chain(BASE): raise SystemExit('The patch changed the shader chain; offline shaders would not be reusable')
+    import json
+    (partial/IDENTITY).write_text(json.dumps(record, indent=2) + '\n')
     partial.rename(target)
 
 

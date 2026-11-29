@@ -282,3 +282,83 @@ private actor LeaseState {
         let cancelled = await waiting.value; XCTAssertTrue(cancelled)
     }
 }
+
+// Device-session routes (wiki.nextendo.network/integration, "Step 5"): the nx2 is the bearer.
+extension NextendoRenewalTests {
+    private func gameService(_ replies: [NextendoHTTPResponse], proofExpired: Bool = false) -> (NextendoAccountService, RenewalHTTP) {
+        let http = RenewalHTTP(replies)
+        let store = RenewalStore(session(accessExpired:false,proofExpired:proofExpired))
+        return (NextendoAccountService(store:store,http:http,now:{ [now] in now }), http)
+    }
+    func testDeviceSessionRoutesUseTheGameToken() async throws {
+        let (service, http) = gameService([try response(["ok":true,"session_id":"s"]),
+                                           try response(["revoked":true,"email_verified":false]),
+                                           try response(["allow":false,"reason":"discord_unlinked"])])
+        let marked = try await service.markGameSession()
+        XCTAssertTrue(marked)
+        let header = await http.networkHeaders()[0]
+        XCTAssertTrue(header?.hasPrefix("Bearer nx2.") == true)
+        let status = try await service.gameSessionStatus()
+        XCTAssertEqual(status, NextendoSessionStatus(revoked:true,emailVerified:false))
+        let online = try await service.gameOnlineStatus()
+        XCTAssertEqual(online, NextendoOnlineStatus(allow:false,reason:"discord_unlinked"))
+        let paths = await http.paths()
+        XCTAssertEqual(paths, ["/api/nex-session","/api/session-status","/api/online-status"])
+    }
+    func testDeviceSessionRoutesNeedACurrentGameToken() async throws {
+        let (service, http) = gameService([try response(["ok":true])], proofExpired:true)
+        do { try await service.markGameSession(); XCTFail("expired nx2 must not be sent") }
+        catch { XCTAssertEqual(error as? NextendoError, .authorizationUnavailable) }
+        let paths = await http.paths()
+        XCTAssertEqual(paths, [])
+    }
+    func testDeviceSessionStatusErrors() async throws {
+        let (service, _) = gameService([try response(["error":"rate"],status:429), try response(["allow":"yes"]), try response(["allow":true,"reason":""])])
+        do { _ = try await service.gameSessionStatus(); XCTFail() } catch { XCTAssertEqual(error as? NextendoError, .httpStatus(429)) }
+        do { _ = try await service.gameOnlineStatus(); XCTFail() } catch { XCTAssertEqual(error as? NextendoError, .invalidResponse) }
+        let allowed = try await service.gameOnlineStatus()
+        XCTAssertEqual(allowed, NextendoOnlineStatus(allow:true,reason:nil))
+    }
+}
+
+// Sign-out revocation and 429 Retry-After (wiki.nextendo.network/developers and /integration).
+extension NextendoRenewalTests {
+    func testSignOutRevokesTheRefreshToken() async throws {
+        let http = RenewalHTTP([try response(["ok":true])])
+        let store = RenewalStore(session(accessExpired:false,proofExpired:false))
+        let service = NextendoAccountService(store:store,http:http,now:{ [now] in now })
+        try await service.signOut()
+        let gone = try store.load()
+        XCTAssertNil(gone)
+        let paths = await http.paths(), form = await http.form()
+        XCTAssertEqual(paths, ["/api/oauth/revoke"])
+        XCTAssertEqual(form["token"], "synthetic-refresh-old")
+        XCTAssertEqual(form["client_id"], "nxnative-own-test-client")
+    }
+    func testSignOutSucceedsWhenRevokeCannotBeSent() async throws {
+        let http = RenewalHTTP([])   // every request fails
+        let store = RenewalStore(session(accessExpired:false,proofExpired:false))
+        try await NextendoAccountService(store:store,http:http,now:{ [now] in now }).signOut()
+        let gone = try store.load()
+        XCTAssertNil(gone)
+    }
+    func testRetryAfterHoldsOnlyThatRoute() async throws {
+        let http = RenewalHTTP([.init(data:Data(),statusCode:429,retryAfter:120), try response(["allow":true])])
+        let store = RenewalStore(session(accessExpired:false,proofExpired:false))
+        let service = NextendoAccountService(store:store,http:http,now:{ [now] in now })
+        for _ in 0..<2 {
+            do { _ = try await service.gameSessionStatus(); XCTFail() } catch { XCTAssertEqual(error as? NextendoError, .httpStatus(429)) }
+        }
+        let online = try await service.gameOnlineStatus()
+        XCTAssertTrue(online.allow)
+        let paths = await http.paths()
+        XCTAssertEqual(paths, ["/api/session-status","/api/online-status"])   // the second session-status was never sent
+    }
+    func testRetryAfterHeaderForms() {
+        let now = Date(timeIntervalSince1970: 1_793_750_000)
+        XCTAssertEqual(NextendoHTTPResponse.retryAfter("30",now:now), 30)
+        XCTAssertEqual(NextendoHTTPResponse.retryAfter("Wed, 21 Oct 2026 07:28:00 GMT",now:Date(timeIntervalSince1970:1792567620)), 60)
+        XCTAssertNil(NextendoHTTPResponse.retryAfter("soon",now:now))
+        XCTAssertNil(NextendoHTTPResponse.retryAfter(nil,now:now))
+    }
+}

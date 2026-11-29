@@ -50,7 +50,18 @@ public enum NextendoAccountStep: String, Sendable {
 public struct NextendoHTTPResponse: Sendable {
     public let data: Data
     public let statusCode: Int
-    public init(data: Data, statusCode: Int) { self.data = data; self.statusCode = statusCode }
+    /// Seconds from a `Retry-After` header (delay or HTTP date), when the response has one.
+    public let retryAfter: TimeInterval?
+    public init(data: Data, statusCode: Int, retryAfter: TimeInterval? = nil) {
+        self.data = data; self.statusCode = statusCode; self.retryAfter = retryAfter
+    }
+    static func retryAfter(_ value: String?, now: Date = Date()) -> TimeInterval? {
+        guard let text = value?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        if let seconds = TimeInterval(text), seconds.isFinite, seconds >= 0 { return seconds }
+        let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "GMT")
+        format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return format.date(from: text).map { max(0, $0.timeIntervalSince(now)) }
+    }
 }
 
 public protocol NextendoHTTPClient: Sendable {
@@ -80,7 +91,8 @@ public struct NextendoURLSessionClient: NextendoHTTPClient {
     public func send(_ request: URLRequest) async throws -> NextendoHTTPResponse {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw NextendoError.invalidResponse }
-        return NextendoHTTPResponse(data: data, statusCode: http.statusCode)
+        return NextendoHTTPResponse(data: data, statusCode: http.statusCode,
+                                    retryAfter: NextendoHTTPResponse.retryAfter(http.value(forHTTPHeaderField: "Retry-After")))
     }
 }
 
@@ -302,6 +314,20 @@ public struct NextendoNetworkConfiguration: Sendable, Equatable {
     }
 }
 
+/// `GET /api/session-status`: whether the player revoked this device session on the website.
+public struct NextendoSessionStatus: Sendable, Equatable {
+    public let revoked: Bool
+    public let emailVerified: Bool?
+    public init(revoked: Bool, emailVerified: Bool?) { self.revoked = revoked; self.emailVerified = emailVerified }
+}
+/// `GET /api/online-status`: whether online play is allowed and, if not, why
+/// (unknown, disabled, suspended, unverified, discord_unlinked or elsewhere).
+public struct NextendoOnlineStatus: Sendable, Equatable {
+    public let allow: Bool
+    public let reason: String?
+    public init(allow: Bool, reason: String?) { self.allow = allow; self.reason = reason }
+}
+
 public struct NextendoAccountSummary: Sendable, Equatable {
     public let tokenKind: NextendoTokenKind
     public let identity: NextendoIdentity?
@@ -426,6 +452,19 @@ public actor NextendoAccountService {
     private var renewalTask: Task<RenewalOutcome, Error>?
     private var renewalForceRequested = false
     private var renewalMinimumAccess: TimeInterval = 60
+    private var rateLimitedUntil: [String: Date] = [:]
+    /// The provider answers 429 with Retry-After when a route is over its limit ("honour it instead
+    /// of retrying in a loop"): until then requests to that route are answered 429 here without being sent.
+    private func send(_ request: URLRequest) async throws -> NextendoHTTPResponse {
+        let route = request.url?.path ?? ""
+        if let until = rateLimitedUntil[route], until > now() {
+            return NextendoHTTPResponse(data: Data(), statusCode: 429, retryAfter: until.timeIntervalSince(now()))
+        }
+        let response = try await http.send(request)
+        if response.statusCode == 429 { rateLimitedUntil[route] = now().addingTimeInterval(min(3600, max(1, response.retryAfter ?? 60))) }
+        else { rateLimitedUntil[route] = nil }
+        return response
+    }
     public init(store: any NextendoCredentialStore = NextendoKeychainStore(), http: any NextendoHTTPClient = NextendoURLSessionClient(),
                 makeReceiver: @escaping @Sendable () throws -> any NextendoCallbackReceiver = {
                     #if os(macOS)
@@ -452,7 +491,7 @@ public actor NextendoAccountService {
         request.setValue("Bearer " + grant.accessToken,forHTTPHeaderField:"Authorization")
         request.setValue(grant.clientID,forHTTPHeaderField:"X-Nextendo-Client-Id")
         let response: NextendoHTTPResponse
-        do { response = try await http.send(request) }
+        do { response = try await send(request) }
         catch is CancellationError { throw CancellationError() }
         catch { throw NextendoError.requestFailed }
         try Task.checkCancellation()
@@ -477,6 +516,47 @@ public actor NextendoAccountService {
         let data = try JSONSerialization.data(withJSONObject: object)
         guard data.count <= 65_536 else { throw NextendoError.invalidResponse }
         return data
+    }
+    /// Device-session routes opened by the game token (wiki.nextendo.network/integration, "Step 5"):
+    /// the nx2 is sent as the bearer; no OAuth token, refresh token or account data leaves this actor.
+    private func gameTokenRequest(_ path: String, method: String = "GET") async throws -> [String: Any] {
+        guard let session = try store.load(), session.summary(at: now()).hasNEXCredential else {
+            throw NextendoError.authorizationUnavailable
+        }
+        var request = URLRequest(url: URL(string: "https://nextendo.network/api/" + path)!)
+        request.httpMethod = method; request.timeoutInterval = 15
+        request.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if method == "POST" { request.httpBody = Data("{}".utf8); request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let response: NextendoHTTPResponse
+        do { response = try await send(request) }
+        catch is CancellationError { throw CancellationError() }
+        catch { throw NextendoError.requestFailed }
+        try Task.checkCancellation()
+        guard (200..<300).contains(response.statusCode) else { throw NextendoError.httpStatus(response.statusCode) }
+        guard response.data.count <= 65_536,
+              let object = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any] else { throw NextendoError.invalidResponse }
+        return object
+    }
+    /// `POST /api/nex-session`: marks this emulator as connected on the account page while the game is online.
+    @discardableResult
+    public func markGameSession() async throws -> Bool {
+        let object = try await gameTokenRequest("nex-session", method: "POST")
+        return object["ok"] as? Bool ?? false
+    }
+    public func gameSessionStatus() async throws -> NextendoSessionStatus {
+        let object = try await gameTokenRequest("session-status")
+        guard let revoked = object["revoked"] as? Bool else { throw NextendoError.invalidResponse }
+        return NextendoSessionStatus(revoked: revoked, emailVerified: object["email_verified"] as? Bool)
+    }
+    public func gameOnlineStatus() async throws -> NextendoOnlineStatus {
+        let object = try await gameTokenRequest("online-status")
+        guard let allow = object["allow"] as? Bool else { throw NextendoError.invalidResponse }
+        let reason = (object["reason"] as? String).flatMap { text -> String? in
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty || trimmed.count > 64 ? nil : trimmed
+        }
+        return NextendoOnlineStatus(allow: allow, reason: reason)
     }
     /// Background preparation uses only the account's already granted authority.
     /// One worker is shared by concurrent callers; a cancelled waiter does not
@@ -533,7 +613,7 @@ public actor NextendoAccountService {
                 .init(name: "refresh_token",value: original.refreshToken),.init(name: "client_id",value: original.clientID)]
             request.httpBody = form.percentEncodedQuery?.replacingOccurrences(of: "+",with: "%2B").data(using: .utf8)
             let response: NextendoHTTPResponse
-            do { response = try await http.send(request) } catch is CancellationError { throw CancellationError() } catch { throw NextendoError.requestFailed }
+            do { response = try await send(request) } catch is CancellationError { throw CancellationError() } catch { throw NextendoError.requestFailed }
             try checkRenewal(id)
             guard response.statusCode == 200 else { throw NextendoError.accountHTTPStatus(.refresh,response.statusCode) }
             oauth = try NextendoSession.decodeTokenResponse(response.data,now: now(),clientID: original.clientID,previousScopes: original.scopes)
@@ -586,7 +666,7 @@ public actor NextendoAccountService {
             var request = URLRequest(url: URL(string: "https://nextendo.network")!.appendingPathComponent(path))
             request.httpMethod = "GET"; request.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
             if let clientID = session.renewal?.clientID { request.setValue(clientID, forHTTPHeaderField: "X-Nextendo-Client-Id") }
-            do { return try await http.send(request) } catch is CancellationError { throw CancellationError() } catch { throw NextendoError.requestFailed }
+            do { return try await send(request) } catch is CancellationError { throw CancellationError() } catch { throw NextendoError.requestFailed }
         }
         let userinfo = try await get("api/oauth/userinfo")
         try checkGameCredentialOperation(operation, session: session)
@@ -643,7 +723,7 @@ public actor NextendoAccountService {
                                  .init(name: "code", value: code), .init(name: "redirect_uri", value: attempt.redirect.absoluteString), .init(name: "code_verifier", value: attempt.verifier)]
             request.httpBody = fields.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
             let response: NextendoHTTPResponse
-            do { response = try await http.send(request) } catch is CancellationError { throw CancellationError() } catch { throw NextendoError.requestFailed }
+            do { response = try await send(request) } catch is CancellationError { throw CancellationError() } catch { throw NextendoError.requestFailed }
             try Task.checkCancellation()
             guard operationID == id else { throw CancellationError() }
             guard response.statusCode == 200 else { throw forGames ? NextendoError.accountHTTPStatus(.codeExchange,response.statusCode) : NextendoError.httpStatus(response.statusCode) }
@@ -677,7 +757,19 @@ public actor NextendoAccountService {
     public func signOut() async throws {
         await cancelSignIn()
         let lease = try await store.acquireExclusiveLease(); defer { lease.release() }
+        let grant = try? store.load()?.renewal
         try store.remove()
+        // POST /api/oauth/revoke cuts this application's refresh tokens for the player
+        // (wiki.nextendo.network/developers, "Tokens: exchange, refresh, revoke"). It always answers
+        // 200; the local sign-out above already happened, so a network failure is not an error.
+        guard let grant else { return }
+        var request = URLRequest(url: URL(string: "https://nextendo.network/api/oauth/revoke")!)
+        request.httpMethod = "POST"; request.timeoutInterval = 10
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue(grant.clientID, forHTTPHeaderField: "X-Nextendo-Client-Id")
+        var form = URLComponents(); form.queryItems = [.init(name: "token", value: grant.refreshToken), .init(name: "client_id", value: grant.clientID)]
+        request.httpBody = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        _ = try? await http.send(request)
     }
 
     static func validRedirect(_ url: URL) -> Bool {

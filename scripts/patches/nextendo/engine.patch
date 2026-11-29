@@ -950,7 +950,7 @@ index 0000000..dbe4b7e
 +HLE_FORCE("_ZNK2nn4bcat21DeliveryCacheProgress18GetWholeDownloadedEv","validated delivery bytes after a completed refresh",uint64_t,h_bcat_ProgressDownloaded,const void *object){pthread_mutex_lock(&bcatLock);BcatObject *o=find((void*)object,BCAT_PROGRESS);uint64_t n=o?o->downloaded:0;pthread_mutex_unlock(&bcatLock);return n;}
 diff --git a/dm/host/hle_bcat_apple.m b/dm/host/hle_bcat_apple.m
 new file mode 100644
-index 0000000..570092f
+index 0000000..1745310
 --- /dev/null
 +++ b/dm/host/hle_bcat_apple.m
 @@ -0,0 +1,470 @@
@@ -1116,7 +1116,7 @@ index 0000000..570092f
 +    DmBcatDownload *d=[DmBcatDownload new];d.bytes=[NSMutableData new];d.limit=limit;d.done=dispatch_semaphore_create(0);
 +    NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;c.HTTPCookieStorage=nil;c.HTTPShouldSetCookies=NO;c.URLCredentialStorage=nil;c.URLCache=nil;c.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;c.timeoutIntervalForRequest=MIN(15,remaining);c.timeoutIntervalForResource=MIN(25,remaining);
 +    NSOperationQueue *queue=[NSOperationQueue new];queue.maxConcurrentOperationCount=1;NSURLSession *s=[NSURLSession sessionWithConfiguration:c delegate:d delegateQueue:queue];
-+    NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:u];[r setValue:@"NX-Port-Studio/BCAT" forHTTPHeaderField:@"User-Agent"];
++    NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:u];[r setValue:@"LumaNX/BCAT" forHTTPHeaderField:@"User-Agent"];
 +    if(validETag(etag))[r setValue:etag forHTTPHeaderField:@"If-None-Match"];
 +    NSURLSessionDataTask *task=[s dataTaskWithRequest:r];[task resume];
 +    uint64_t deadline=launchDeadline?:now+30*NSEC_PER_SEC;BOOL finished=NO;
@@ -2986,10 +2986,10 @@ index 305d842..27e6d8d 100644
 +SKF("_ZN2nn6socket8ShutdownEiNS0_14ShutdownMethodE", h_sk_Shutdown21, int s, int h) { return dm_net_shutdown(s, h); }
 diff --git a/dm/host/hle_net_backend.c b/dm/host/hle_net_backend.c
 new file mode 100644
-index 0000000..9e56c44
+index 0000000..35b8c1a
 --- /dev/null
 +++ b/dm/host/hle_net_backend.c
-@@ -0,0 +1,1133 @@
+@@ -0,0 +1,1157 @@
 +// Opt-in Apple IPv4 transport. The default offline hooks retain their previous answers.
 +// ABI references: Atmosphere-NX socket_types.hpp / socket_errno.hpp; switchbrew/libnx socket.c.
 +// Horizon uses BSD sockaddr (length + u8 family), Linux errno numbers, O_NONBLOCK=0x800,
@@ -3786,6 +3786,27 @@ index 0000000..9e56c44
 +    allocation->root = first; pthread_mutex_lock(&g_net_lock); allocation->next = g_ai; g_ai = allocation; pthread_mutex_unlock(&g_net_lock);
 +    *result = first; return 0;
 +}
++// The last name each address was resolved from, for TLS to a bare address: Nextendo's servers route by
++// SNI, so such a connection names the host the game looked up (wiki.nextendo.network/integration).
++static pthread_mutex_t g_name_lock = PTHREAD_MUTEX_INITIALIZER;
++static struct { uint32_t ip; char host[256]; } g_names[128]; static unsigned g_name_next;
++static void net_remember_name(uint32_t ip, const char *host) {
++    if (!ip || !host || !host[0] || strlen(host) >= sizeof g_names[0].host) return;
++    pthread_mutex_lock(&g_name_lock);
++    unsigned slot = g_name_next % 128;
++    for (unsigned i = 0; i < 128; i++) if (g_names[i].ip == ip) { slot = i; break; }
++    if (slot == g_name_next % 128) g_name_next++;
++    g_names[slot].ip = ip; strlcpy(g_names[slot].host, host, sizeof g_names[slot].host);
++    pthread_mutex_unlock(&g_name_lock);
++}
++bool dm_net_resolved_name(uint32_t ip, char *out, size_t capacity) {
++    if (!out || !capacity) return false; out[0] = 0; bool found = false;
++    pthread_mutex_lock(&g_name_lock);
++    for (unsigned i = 0; i < 128; i++) if (g_names[i].ip == ip && g_names[i].host[0]) { found = strlcpy(out, g_names[i].host, capacity) < capacity; break; }
++    pthread_mutex_unlock(&g_name_lock);
++    if (!found) out[0] = 0;
++    return found;
++}
 +static int net_getaddrinfo(const char *host, const char *service, const void *hints, void **result, int legacy) {
 +    net_gai_metadata metadata = {.family = -1};
 +    int code = net_getaddrinfo_impl(host, service, hints, result, legacy, &metadata), saved = errno;
@@ -3794,6 +3815,9 @@ index 0000000..9e56c44
 +    // the hints again, and DNS names, addresses and credentials are not logged.
 +    if (code && flag && atoi(flag))
 +        fprintf(stderr, "net: getaddrinfo result=%d family=%d layout=%d flags=%u\n", code, metadata.family, legacy, metadata.flags);
++    if (!code && !legacy && host && result && *result)
++        for (dm_net_addrinfo *node = *result; node; node = (dm_net_addrinfo *)node->next)
++            if (node->addr && node->family == 2) net_remember_name(((const nx_addr *)node->addr)->address, host);
 +    if (!code && !legacy && host && flag && atoi(flag)) {   // a server name the game looked up; the result is shown only as a count
 +        int count = 0;
 +        for (dm_net_addrinfo *node = *result; node; node = (dm_net_addrinfo *)node->next, count++)
@@ -4285,10 +4309,10 @@ index 0000000..0709c76
 +}
 diff --git a/dm/host/hle_nextendo_api_apple.m b/dm/host/hle_nextendo_api_apple.m
 new file mode 100644
-index 0000000..8015109
+index 0000000..a1be994
 --- /dev/null
 +++ b/dm/host/hle_nextendo_api_apple.m
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,190 @@
 +// Original bounded canonical-provider HTTPS transport for social/account data.
 +// This uses normal system TLS, with no cookies, redirects or alternate origins.
 +#import "nextendo_api_apple.h"
@@ -4301,6 +4325,9 @@ index 0000000..8015109
 +#include <pthread.h>
 +#include <fcntl.h>
 +#include <errno.h>
++#include <math.h>
++#include <stdatomic.h>
++#include <time.h>
 +
 +void dm_guest_host_wait_begin(void);
 +void dm_guest_host_wait_end(void);
@@ -4354,6 +4381,7 @@ index 0000000..8015109
 +@property(nonatomic) long errorCode;
 +@property(nonatomic) int errorDomain;   // 1 NSURLError, 2 POSIX, 3 other
 +@property(nonatomic) int failedAt;      // 1 redirect, 2 response, 3 data, 4 completion
++@property(nonatomic) double retryAfter; // seconds from a 429's Retry-After header, 0 if none
 +@end
 +@implementation DmNextendoApiTransfer
 +- (instancetype)init {
@@ -4371,6 +4399,11 @@ index 0000000..8015109
 +    [self.lock lock];
 +    self.failed = self.failed || ![response isKindOfClass:NSHTTPURLResponse.class] || response.expectedContentLength > API_MAX;
 +    self.status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
++    if (self.status == 429) {
++        NSString *value = [(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Retry-After"];
++        double seconds = value.length ? value.doubleValue : 0;
++        self.retryAfter = seconds > 0 && seconds < 86400 ? seconds : 0;
++    }
 +    if (self.failed && !self.failedAt) self.failedAt = 2;
 +    BOOL failed = self.failed; [self.lock unlock]; completion(failed ? NSURLSessionResponseCancel : NSURLSessionResponseAllow);
 +}
@@ -4393,6 +4426,16 @@ index 0000000..8015109
 +void dm_nextendo_api_test_transport(dm_nextendo_api_transport transport) { test_transport = transport; }
 +#endif
 +
++// 429 with Retry-After (wiki.nextendo.network/integration, rate limits): no request to that resource
++// until the delay has passed (60 s if the header is absent, at most an hour). Monotonic seconds.
++static _Atomic double api_blocked_until[3];
++static double api_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec + t.tv_nsec / 1e9; }
++static void api_note_status(int operation, unsigned status, double retry_after) {
++    if (operation < 0 || operation > 2) return;
++    if (status == 429) atomic_store(&api_blocked_until[operation], api_now() + fmin(3600, retry_after > 0 ? retry_after : 60));
++}
++static bool api_blocked(int operation) { return operation >= 0 && operation <= 2 && atomic_load(&api_blocked_until[operation]) > api_now(); }
++
 +static uint32_t api_request(const char *resource, const uint8_t *body, size_t body_size,
 +    uint8_t *output, size_t capacity, size_t *output_size, NSString *proof, uint64_t generation, bool passive) { @autoreleasepool {
 +    if (output_size) *output_size = 0;
@@ -4401,6 +4444,8 @@ index 0000000..8015109
 +    if (!presence && strcmp(resource,"friends") && strcmp(resource,"me")) return DM_ACCOUNT_FAIL;
 +    dm_account_trace_api_operation operation=presence?DM_ACCOUNT_API_PRESENCE:!strcmp(resource,"friends")?DM_ACCOUNT_API_FRIENDS:DM_ACCOUNT_API_ME;
 +    if ((!presence && (body_size||passive)) || (presence && !body_size)) return DM_ACCOUNT_FAIL;
++    int limit = presence ? 0 : operation == DM_ACCOUNT_API_FRIENDS ? 1 : 2;
++    if (api_blocked(limit)) return DM_ACCOUNT_FAIL;
 +    if (!passive) proof = dm_nextendo_api_bearer(resource);
 +    if (!proof.length || (passive && !dm_nextendo_api_passive_valid(proof, generation))) return DM_ACCOUNT_FAIL;
 +    NSString *authorization = [@"Bearer " stringByAppendingString:proof];
@@ -4414,7 +4459,7 @@ index 0000000..8015109
 +    if (test_transport) {
 +        size_t size = 0; unsigned status = 0;
 +        bool transferred=test_transport(url.UTF8String,method.UTF8String,authorization.UTF8String,body,body_size,output,capacity,&size,&status);
-+        dm_account_trace_api(operation,status);
++        dm_account_trace_api(operation,status); api_note_status(limit,status,0);
 +        if (!transferred ||
 +            status < 200 || status >= 300 || size > capacity || (passive && !dm_nextendo_api_passive_valid(proof, generation))) return DM_ACCOUNT_FAIL;
 +        *output_size = size; return 0;
@@ -4424,7 +4469,7 @@ index 0000000..8015109
 +    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:endpoint];
 +    request.HTTPMethod = method; request.timeoutInterval = 12;
 +    [request setValue:authorization forHTTPHeaderField:@"Authorization"];
-+    [request setValue:@"NX-Port-Studio" forHTTPHeaderField:@"User-Agent"];
++    [request setValue:@"LumaNX" forHTTPHeaderField:@"User-Agent"];
 +    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 +    if (presence) { request.HTTPBody = [NSData dataWithBytes:body length:body_size]; [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"]; }
 +    NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
@@ -4438,6 +4483,7 @@ index 0000000..8015109
 +    [transfer.lock lock];
 +    BOOL valid = !transfer.failed && transfer.status >= 200 && transfer.status < 300 && transfer.data.length <= capacity;
 +    unsigned status=transfer.status>=100&&transfer.status<=599?(unsigned)transfer.status:0;
++    api_note_status(limit,status,transfer.retryAfter);
 +    valid = valid && (!passive || dm_nextendo_api_passive_valid(proof, generation));
 +    if (valid) { memcpy(output,transfer.data.bytes,transfer.data.length); *output_size = transfer.data.length; }
 +    // Opt-in: why a request with a final status still failed (stage, error domain and code, sizes only).
@@ -4459,7 +4505,7 @@ index 0000000..8015109
 +}
 diff --git a/dm/host/hle_nextendo_apple.m b/dm/host/hle_nextendo_apple.m
 new file mode 100644
-index 0000000..b49c3f5
+index 0000000..d948f77
 --- /dev/null
 +++ b/dm/host/hle_nextendo_apple.m
 @@ -0,0 +1,597 @@
@@ -4961,7 +5007,7 @@ index 0000000..b49c3f5
 +    pthread_once(&signingOnce, initialize_signing_key); if (!signingKey || !publicSigningKey) { pthread_mutex_unlock(&accountLock); return nil; }
 +    uint64_t expiry = (uint64_t)floor(MIN(c.expiry, now + 3 * 3600)); if ((double)expiry <= now) { pthread_mutex_unlock(&accountLock); return nil; }
 +    unsigned char keyHash[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(publicSigningKey.bytes, (CC_LONG)publicSigningKey.length, keyHash);
-+    NSString *kid = [@"nx-port-studio-" stringByAppendingString:base64url([NSData dataWithBytes:keyHash length:16])];
++    NSString *kid = [@"lumanx-" stringByAppendingString:base64url([NSData dataWithBytes:keyHash length:16])];
 +    // The BAAS id_token as Nextendo documents it (wiki.nextendo.network/developers, "The BAAS id_token built by
 +    // the emulator"): the server reads nnex and tv; games read others (Splatoon 2 reads hm as the membership).
 +    NSDictionary *header = @{@"alg":@"RS256", @"typ":@"id_token", @"kid":kid};
@@ -5524,7 +5570,7 @@ index 0000000..90ad921
 +size_t dm_nextendo_routes_count(void) { return atomic_load(&policy_status) == DM_NEXTENDO_ROUTES_READY ? route_count : 0; }
 diff --git a/dm/host/hle_nextendo_social_apple.m b/dm/host/hle_nextendo_social_apple.m
 new file mode 100644
-index 0000000..6cf42f2
+index 0000000..e66e951
 --- /dev/null
 +++ b/dm/host/hle_nextendo_social_apple.m
 @@ -0,0 +1,175 @@
@@ -5665,7 +5711,7 @@ index 0000000..6cf42f2
 +    if(![name isKindOfClass:NSString.class]||![name length])name=title;
 +    NSData *field=[NSData dataWithBytes:app_field length:size];
 +    NSDictionary *object=@{@"status":@(status),@"app_id":title,@"jeu":name,@"app_field":[field base64EncodedStringWithOptions:0],
-+        @"plateforme":@"NX Port Studio",@"app_detail":@""};
++        @"plateforme":@"LumaNX",@"app_detail":@""};
 +    NSData *body=[NSJSONSerialization dataWithJSONObject:object options:0 error:nil];
 +    if(!body)return DM_ACCOUNT_FAIL;
 +    uint8_t response[4096];size_t count=0;
@@ -6297,10 +6343,10 @@ index 0000000..474a2c3
 +HLE_FORCE_WAIT("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS0_26BuiltInCertificateInfoBaseEPhjPNS0_15CaCertificateIdEj", "original firmware certificate IDs and DER; context-scoped trust", Result, tls_legacy_builtin_info, void **out, uint8_t *buffer, unsigned capacity, const uint32_t *ids, unsigned count) { return dm_ssl_builtin_certificates(out, buffer, capacity, ids, count); }
 diff --git a/dm/host/hle_ssl_apple.m b/dm/host/hle_ssl_apple.m
 new file mode 100644
-index 0000000..d42dfc3
+index 0000000..8886c34
 --- /dev/null
 +++ b/dm/host/hle_ssl_apple.m
-@@ -0,0 +1,651 @@
+@@ -0,0 +1,689 @@
 +// Public SecureTransport supplies the stream engine. SecTrust validates public PKI;
 +// an explicit private service CA additionally supports strict, SAN-only OpenSSL
 +// verification, with Apple's basic chain checks retained. No permissive callback.
@@ -6624,6 +6670,25 @@ index 0000000..d42dfc3
 +    trace(c, DM_TLS_SOCKET, 0, 0, 0); [c.lock unlock]; return 0;
 +} }
 +uint32_t dm_ssl_get_socket(void *object, int *out) { @autoreleasepool { if (!object || !out) return DM_SSL_BAD_POINTER; DmTlsConnection *c = get_connection(object); if (!c) return DM_SSL_FAIL; if (atomic_load(&c->descriptor) < 0) return error(c, DM_SSL_NO_SOCKET); *out = c.guestDescriptor; return 0; } }
++// The redirect policy for one host name: the peer name to verify and an optional scoped anchor.
++static BOOL host_policy(NSString *lookup, NSString **peer, NSData **anchor, BOOL *pinned) {
++    *peer = lookup; *anchor = nil; *pinned = NO;
++    dm_ssl_peer_policy_provider provider = atomic_load(&peerProvider), pin = atomic_load(&pinProvider);
++    if (!provider && !pin) return YES;
++    char mapped[256] = {0}; const uint8_t *der = NULL; size_t length = 0;
++    *pinned = pin && pin(lookup.UTF8String, mapped, sizeof mapped, &der, &length);
++    if (!*pinned && !(provider && provider(lookup.UTF8String, mapped, sizeof mapped, &der, &length))) return YES;
++    if (!memchr(mapped, 0, sizeof mapped) || !mapped[0] || (!der && length) || length > 4 * 1024 * 1024) return NO;
++    if (*pinned && (!length || !dm_nextendo_x509_available())) return NO;
++    *peer = [NSString stringWithUTF8String:mapped]; if (!*peer) return NO;
++    if (length) { *anchor = [NSData dataWithBytes:der length:length]; if (!parse_certificates((*anchor).bytes, (unsigned)(*anchor).length, 2)) return NO; }
++    return YES;
++}
++// TLS to a bare IPv4 address: the name the game last resolved to it (Nextendo routes by SNI).
++static NSString *resolved_name(uint32_t ip) {
++    char name[256]; if (!dm_net_resolved_name(ip, name, sizeof name)) return nil;
++    return [[NSString alloc] initWithBytes:name length:strlen(name) encoding:NSASCIIStringEncoding];
++}
 +uint32_t dm_ssl_set_hostname(void *object, const char *name, unsigned size) { @autoreleasepool {
 +    if (!object || !name) return DM_SSL_BAD_POINTER; if (!size || size > 255) return DM_SSL_FAIL;
 +    if (!name[size - 1]) size--; if (!size || memchr(name, 0, size)) return DM_SSL_FAIL;
@@ -6634,18 +6699,10 @@ index 0000000..d42dfc3
 +    bool (*guard)(const char *) = atomic_load(&peerGuard); if (guard && !guard(host.UTF8String)) { dm_tls_trace(DM_TLS_HOSTNAME, 0, DM_SSL_FAIL, 0, name_kind, 0); return DM_SSL_FAIL; }
 +    DmTlsConnection *c = get_connection(object); if (!c) return DM_SSL_FAIL;
 +    [c.lock lock]; if (c.handshaking) { [c.lock unlock]; return error(c, DM_SSL_FAIL); }
-+    NSString *peer = host; NSData *anchor = nil; BOOL pinned = NO;
-+    dm_ssl_peer_policy_provider provider = atomic_load(&peerProvider), pin = atomic_load(&pinProvider);
-+    if (provider || pin) {
-+        char mapped[256] = {0}; const uint8_t *der = NULL; size_t length = 0;
-+        pinned = pin && pin(host.UTF8String, mapped, sizeof mapped, &der, &length);
-+        if (pinned || (provider && provider(host.UTF8String, mapped, sizeof mapped, &der, &length))) {
-+            if (!memchr(mapped, 0, sizeof mapped) || !mapped[0] || (!der && length) || length > 4 * 1024 * 1024) { [c.lock unlock]; return error(c, DM_SSL_FAIL); }
-+            if (pinned && (!length || !dm_nextendo_x509_available())) { [c.lock unlock]; return error(c, DM_SSL_FAIL); }
-+            peer = [NSString stringWithUTF8String:mapped]; if (!peer) { [c.lock unlock]; return error(c, DM_SSL_FAIL); }
-+            if (length) { anchor = [NSData dataWithBytes:der length:length]; if (!parse_certificates(anchor.bytes, (unsigned)anchor.length, 2)) { [c.lock unlock]; return error(c, DM_SSL_FAIL); } }
-+        }
-+    }
++    struct in_addr v4; NSString *lookup = host;
++    if (name_kind == 2 && inet_pton(AF_INET, host.UTF8String, &v4) == 1) { NSString *named = resolved_name(v4.s_addr); if (named.length) { lookup = named; name_kind = 3; } }
++    NSString *peer = nil; NSData *anchor = nil; BOOL pinned = NO;
++    if (!host_policy(lookup, &peer, &anchor, &pinned)) { [c.lock unlock]; return error(c, DM_SSL_FAIL); }
 +    c.hostname = host; c.peerName = peer; c.policyAnchor = anchor; c.policyPinned = pinned;
 +    trace(c, DM_TLS_HOSTNAME, 0, 0, 1u | name_kind); [c.lock unlock]; return 0;
 +} }
@@ -6689,11 +6746,37 @@ index 0000000..d42dfc3
 +    memcpy(out, &value, 1); [c.lock unlock]; return 0;
 +} }
 +
++// ALPN for Nintendo hosts, which all go to Nextendo (wiki.nextendo.network/integration): http/1.1 by default,
++// since NEX carries PRUDP over a WebSocket upgrade; the h2 a game asks for only on hosts containing "npln"
++// or "gs.nintendo.net" (NPLN is gRPC over HTTP/2). Other hosts get exactly what the game asked for.
++static BOOL nintendo_host(NSString *name) {
++    NSString *host = name.lowercaseString;
++    for (NSString *suffix in @[@"nintendo.net", @"nintendo.com", @"nintendowifi.net", @"nintendo.co.jp"])
++        if ([host isEqual:suffix] || [host hasSuffix:[@"." stringByAppendingString:suffix]]) return YES;
++    return NO;
++}
++static NSArray<NSString *> *dm_ssl_offered_alpn(NSArray<NSString *> *asked, NSString *host, NSString *peer) {
++    if (!asked.count || !(nintendo_host(host) || nintendo_host(peer))) return asked;
++    NSString *names = [NSString stringWithFormat:@"%@ %@", host.lowercaseString ?: @"", peer.lowercaseString ?: @""];
++    BOOL keepH2 = [names containsString:@"npln"] || [names containsString:@"gs.nintendo.net"];
++    NSMutableArray *offered = [NSMutableArray new];
++    for (NSString *protocol in asked) if (keepH2 || ![protocol isEqual:@"h2"]) [offered addObject:protocol];
++    if (!offered.count) [offered addObject:@"http/1.1"];
++    return offered;
++}
 +static uint32_t prepare(DmTlsConnection *c) {
 +    if (atomic_load(&c->closed)) return error(c, DM_SSL_BAD_SOCKET);
 +    if (c.rejected) return error(c, DM_SSL_FAIL);
 +    if (atomic_load(&c->descriptor) < 0) return error(c, DM_SSL_NO_SOCKET);
-+    if (!c.peerName.length) return error(c, DM_SSL_FAIL);
++    if (!c.peerName.length) {
++        // The game never named the host: use the name it resolved to the connected address, if any.
++        struct sockaddr_in address; socklen_t length = sizeof address; NSString *named = nil;
++        if (!getpeername(atomic_load(&c->descriptor), (struct sockaddr *)&address, &length) && address.sin_family == AF_INET) named = resolved_name(address.sin_addr.s_addr);
++        bool (*guard)(const char *) = atomic_load(&peerGuard);
++        NSString *peer = nil; NSData *anchor = nil; BOOL pinned = NO;
++        if (!named.length || (guard && !guard(named.UTF8String)) || !host_policy(named, &peer, &anchor, &pinned)) return error(c, DM_SSL_FAIL);
++        c.peerName = peer; c.policyAnchor = anchor; c.policyPinned = pinned;
++    }
 +    if (c->tls) return 0;
 +    c->tls = SSLCreateContext(kCFAllocatorDefault, kSSLClientSide, kSSLStreamType); if (!c->tls) return error(c, DM_SSL_FAIL);
 +    SSLProtocol min = kTLSProtocol1, max = kTLSProtocol12; unsigned v = c.context.version & 0xff;
@@ -6706,7 +6789,8 @@ index 0000000..d42dfc3
 +    if (!s) s = SSLSetSessionOption(c->tls, kSSLSessionOptionEnableSessionTickets, c.sessionCache == 2);
 +    NSString *peerID = [NSString stringWithFormat:@"nxnative:%llu:%@:%llu", c.context.identifier, c.peerName, c.sessionCache ? 0ull : c.identifier];
 +    if (!s) s = SSLSetPeerID(c->tls, peerID.UTF8String, strlen(peerID.UTF8String));
-+    if (!s && c.enableAlpn && c.alpn.count) s = SSLSetALPNProtocols(c->tls, (__bridge CFArrayRef)c.alpn);
++    NSArray *alpn = c.enableAlpn ? dm_ssl_offered_alpn(c.alpn, c.hostname, c.peerName) : nil;
++    if (!s && alpn.count) s = SSLSetALPNProtocols(c->tls, (__bridge CFArrayRef)alpn);
 +    [c.context.lock lock]; NSArray *identity = c.context.clientIdentity; [c.context.lock unlock];
 +    if (!s && identity.count) s = SSLSetCertificate(c->tls, (__bridge CFArrayRef)identity);
 +    c.handshaking = YES; uint32_t result = status_result(c, s);
@@ -7763,10 +7847,10 @@ index 0000000..42148fa
 +}
 diff --git a/dm/host/net_socket.h b/dm/host/net_socket.h
 new file mode 100644
-index 0000000..3ec51d6
+index 0000000..872ace3
 --- /dev/null
 +++ b/dm/host/net_socket.h
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,111 @@
 +// Horizon socket ABI, translated by hle_net_backend.c. Opt-in Apple IPv4 TCP/UDP.
 +#pragma once
 +#include <stdint.h>
@@ -7874,6 +7958,10 @@ index 0000000..3ec51d6
 +int dm_net_ipconfig(uint32_t *address, uint32_t *mask, uint32_t *gateway, uint32_t *dns1, uint32_t *dns2);
 +int dm_nifm_available(void);
 +void dm_nifm_submit_wait(void);
++// The host name the game last resolved to this IPv4 address (network byte order), if any.
++#include <stdbool.h>
++#include <stddef.h>
++bool dm_net_resolved_name(uint32_t ip, char *out, size_t capacity);
 diff --git a/dm/host/nextendo_account.h b/dm/host/nextendo_account.h
 new file mode 100644
 index 0000000..fc09b27
@@ -8828,7 +8916,7 @@ index 0000000..3ea880c
 +The Apple game host statically links libcrypto for strict verification of explicitly configured private service certificates. OpenSSL 4.1.0 is licensed under Apache-2.0; the unchanged [license text](LICENSE.txt) accompanies Studio and exported game applications. Source: https://github.com/openssl/openssl/releases/tag/openssl-4.1.0. The download SHA-256 is pinned in `dm/tools/apple_crypto.py`. No OpenSSL source or compiled library is vendored here.
 diff --git a/dm/tools/apple_crypto.py b/dm/tools/apple_crypto.py
 new file mode 100644
-index 0000000..359230c
+index 0000000..f1cd3de
 --- /dev/null
 +++ b/dm/tools/apple_crypto.py
 @@ -0,0 +1,132 @@
@@ -8919,7 +9007,7 @@ index 0000000..359230c
 +            except (OSError, ValueError, KeyError): pass
 +        archive = cache / f'openssl-{VERSION}.tar.gz'
 +        if not archive.is_file() or archive.is_symlink() or digest(archive) != SHA256:
-+            request = urllib.request.Request(SOURCE, headers={'User-Agent': 'NX-Port-Studio'})
++            request = urllib.request.Request(SOURCE, headers={'User-Agent': 'LumaNX'})
 +            with tempfile.NamedTemporaryFile(dir=cache, prefix='.download-', delete=False) as out:
 +                temporary = Path(out.name)
 +                try:
@@ -9401,10 +9489,10 @@ index 0000000..8ed9a95
 +    return destination
 diff --git a/dm/tools/nextendo_patches.py b/dm/tools/nextendo_patches.py
 new file mode 100644
-index 0000000..f6f2a55
+index 0000000..9792cbd
 --- /dev/null
 +++ b/dm/tools/nextendo_patches.py
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,278 @@
 +"""Original signed IPS32 adapter for private, mode-specific native builds.
 +
 +Provider patches are downloaded as data, never imported as executable scripts.
@@ -9418,6 +9506,7 @@ index 0000000..f6f2a55
 +import struct
 +import subprocess
 +import tempfile
++import urllib.error
 +import urllib.request
 +
 +ENDPOINT = 'https://nextendo.network/service-catalog/v1/npln-patches'
@@ -9435,10 +9524,10 @@ index 0000000..f6f2a55
 +    return json.loads(data, object_pairs_hook=unique, parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Invalid JSON number')))
 +
 +
-+def verified_catalog(repository, cache, games=False):
-+    cache = Path(cache)
-+    if cache.is_symlink(): raise ValueError('Unsafe patch cache')
-+    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
++TITLE_INDEX = 'https://nextendo.network/service-catalog/v1/npln-title-index'
++
++
++def _verifier(repository, cache):
 +    source = Path(repository) / 'dm/tools/nextendo_verify.swift'
 +    compiler = subprocess.check_output(['xcrun', 'swiftc', '--version'])
 +    key = hashlib.sha256(source.read_bytes() + compiler).hexdigest()[:24]
@@ -9448,10 +9537,19 @@ index 0000000..f6f2a55
 +            binary = Path(work) / 'verifier'
 +            subprocess.run(['xcrun', 'swiftc', '-parse-as-library', str(source), '-o', str(binary)], check=True, capture_output=True)
 +            binary.replace(verifier)
-+    envelope = cache / ('game-catalog.json' if games else 'npln-patches.json')
-+    minimum = cache / ('game-highest-revision.json' if games else 'highest-revision.json')
-+    arguments = ['games'] if games else []
-+    validate = validate_games if games else validate_catalog
++    return verifier
++
++
++def _signed(repository, cache, endpoint, name, mode, validate):
++    """One signed provider document: the cached copy while its signature and expiry still verify,
++    otherwise a fresh download. A lower revision than the highest seen for `name` is a rollback."""
++    cache = Path(cache)
++    if cache.is_symlink(): raise ValueError('Unsafe patch cache')
++    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
++    verifier = _verifier(repository, cache)
++    envelope = cache / (name + '.json')
++    minimum = cache / {'game-catalog': 'game-highest-revision.json', 'npln-patches': 'highest-revision.json'}.get(name, name + '-highest-revision.json')
++    arguments = [mode] if mode else []
 +    with tempfile.TemporaryDirectory(dir=cache) as work:
 +        work = Path(work); payload = work / 'payload.json'
 +        # Verify the cached signature and expiry again, even when offline.
@@ -9462,8 +9560,7 @@ index 0000000..f6f2a55
 +                if minimum.is_file() and value['revision'] < strict_json(minimum.read_bytes())['revision']:
 +                    raise ValueError('Signed patch catalog rollback')
 +                return value
-+        endpoint = 'https://nextendo.network/service-catalog/v1/game-catalog' if games else ENDPOINT
-+        request = urllib.request.Request(endpoint, headers={'User-Agent': 'NX-Port-Studio'})
++        request = urllib.request.Request(endpoint, headers={'User-Agent': 'LumaNX'})
 +        with urllib.request.urlopen(request, timeout=20) as response: data = response.read(MAX_DOCUMENT + 1)
 +        if len(data) > MAX_DOCUMENT: raise ValueError('Signed patch document is too large')
 +        strict_json(data)
@@ -9476,6 +9573,51 @@ index 0000000..f6f2a55
 +        incoming.chmod(0o600); incoming.replace(envelope)
 +        revision = work / 'revision.json'; revision.write_text(json.dumps({'revision': value['revision']})); revision.chmod(0o600); revision.replace(minimum)
 +        return value
++
++
++def verified_catalog(repository, cache, games=False):
++    if games:
++        return _signed(repository, cache, 'https://nextendo.network/service-catalog/v1/game-catalog', 'game-catalog', 'games', validate_games)
++    return _signed(repository, cache, ENDPOINT, 'npln-patches', None, validate_catalog)
++
++
++def validate_index(document):
++    import re
++    titles = document.get('titles')
++    if type(document.get('revision')) is not int or not isinstance(titles, list) or len(titles) > 4096:
++        raise ValueError('Invalid signed NPLN title index')
++    for row in titles:
++        if not isinstance(row, dict) or not isinstance(row.get('title_id'), str) or not re.fullmatch('[a-fA-F0-9]{16}', row['title_id']) \
++                or type(row.get('enabled')) is not bool:
++            raise ValueError('Invalid signed NPLN title index')
++    return document
++
++
++def verified_patches(repository, cache, title_id, build_id):
++    """The signed patches for one exact build, by the documented routes (wiki.nextendo.network/integration,
++    "NPLN patches"): the title index, then npln-patches/<title>/<build id>. A title the index does not
++    enable, or a build without a document (404), has no patch. If the new routes cannot be reached, the
++    older complete catalog is used instead; it carries the same signed patches."""
++    import re
++    title, build = title_id.lower(), build_id.upper()
++    if not re.fullmatch('[0-9a-f]{16}', title) or not re.fullmatch('[0-9A-F]{64}', build): raise ValueError('Invalid patch identity')
++    try:
++        index = _signed(repository, cache, TITLE_INDEX, 'npln-title-index', 'index', validate_index)
++        if not any(row['enabled'] and row['title_id'].lower() == title for row in index['titles']):
++            return {'revision': index['revision'], 'patches': []}
++        try:
++            return _signed(repository, cache, f'{ENDPOINT}/{title}/{build}', f'npln-patches-{title}-{build.lower()}', None, validate_catalog)
++        except urllib.error.HTTPError as error:
++            if error.code == 404: return {'revision': index['revision'], 'patches': []}
++            raise
++    except (urllib.error.URLError, OSError):
++        return verified_catalog(repository, cache)
++
++
++def nso_build_id(path):
++    data = Path(path).read_bytes()[:0x60]
++    if len(data) < 0x60 or data[:4] != b'NSO0': raise ValueError('Expected a bounded NSO module')
++    return data[0x40:0x60].hex().upper()
 +
 +
 +def validate_games(document):
@@ -9631,7 +9773,7 @@ index 0000000..f6f2a55
 +    return applied
 diff --git a/dm/tools/nextendo_services.py b/dm/tools/nextendo_services.py
 new file mode 100644
-index 0000000..17ebd6c
+index 0000000..9d272be
 --- /dev/null
 +++ b/dm/tools/nextendo_services.py
 @@ -0,0 +1,181 @@
@@ -9689,7 +9831,7 @@ index 0000000..17ebd6c
 +    if cache.is_file() and not cache.is_symlink() and cache.stat().st_size <= 65536:
 +        data = cache.read_bytes()
 +        if hashlib.sha256(data).hexdigest() == item['sha256']: return data
-+    request = urllib.request.Request(item['url'], headers={'User-Agent': 'NX-Port-Studio'})
++    request = urllib.request.Request(item['url'], headers={'User-Agent': 'LumaNX'})
 +    with urllib.request.urlopen(request, timeout=15) as response: encoded = response.read(65537)
 +    if len(encoded) > 65536: raise ValueError('Provider CA exceeds its bounds')
 +    match = re.fullmatch(rb'\s*-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\r\n]+)\s*-----END CERTIFICATE-----\s*', encoded)
@@ -9818,10 +9960,10 @@ index 0000000..17ebd6c
 +    except (OSError, ValueError) as error: raise SystemExit('Nextendo services could not be prepared: ' + str(error)) from None
 diff --git a/dm/tools/nextendo_verify.swift b/dm/tools/nextendo_verify.swift
 new file mode 100644
-index 0000000..19c19b1
+index 0000000..e9063d9
 --- /dev/null
 +++ b/dm/tools/nextendo_verify.swift
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +// Original offline signature boundary for public provider build documents.
 +import Foundation
 +import CryptoKit
@@ -9830,8 +9972,9 @@ index 0000000..19c19b1
 +    static func main() {
 +        do {
 +            guard (3...4).contains(CommandLine.arguments.count) else { throw Failure.invalid }
-+            let games = CommandLine.arguments.count == 4 && CommandLine.arguments[3] == "games"
-+            if CommandLine.arguments.count == 4 && !games { throw Failure.invalid }
++            let mode = CommandLine.arguments.count == 4 ? CommandLine.arguments[3] : ""
++            let games = mode == "games", index = mode == "index"
++            if CommandLine.arguments.count == 4 && !games && !index { throw Failure.invalid }
 +            let input = URL(fileURLWithPath: CommandLine.arguments[1])
 +            guard let size = try input.resourceValues(forKeys: [.fileSizeKey]).fileSize, (1...2_097_152).contains(size)
 +            else { throw Failure.invalid }
@@ -9844,7 +9987,7 @@ index 0000000..19c19b1
 +            let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: games ? "xI+atR6VesrCH89ZDZD4t3WQLcYOFEhk5F0HLMzgWk4=" : "LAI+Pi+GZtj3p4DpNM5ORBraw1cbZCVSMFgUmAVWNeA=")!)
 +            guard key.isValidSignature(bytes, for: payload) else { throw Failure.invalid }
 +            guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any],
-+                  object["document_type"] as? String == (games ? "game_catalog" : "npln_patch_catalog"),
++                  object["document_type"] as? String == (games ? "game_catalog" : index ? "npln_title_index" : "npln_patch_catalog"),
 +                  let schema = object["schema_version"] as? NSNumber, CFGetTypeID(schema) != CFBooleanGetTypeID(), schema == 1,
 +                  let revision = object["revision"] as? NSNumber, CFGetTypeID(revision) != CFBooleanGetTypeID(), Int64(revision.stringValue).map({ $0 > 0 }) == true,
 +                  let issued = date(object["issued_at"]), let expires = date(object["expires_at"]),
@@ -9922,7 +10065,7 @@ index 23b7abf..f1afb57 100644
  
  
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 069467a..2127d37 100755
+index 069467a..8d965ac 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -1677,6 +1677,43 @@ def provisional_modules(g, exe_dir, nros):
@@ -9939,7 +10082,7 @@ index 069467a..2127d37 100755
 +    destination = patched / 'nextendo'
 +    source = work / 'nextendo-source/main'
 +    try:
-+        catalog = nextendo_patches.verified_catalog(repo, work / 'nextendo-catalog')
++        catalog = nextendo_patches.verified_patches(repo, work / 'nextendo-catalog', g.id, nextendo_patches.nso_build_id(exe_dir / 'main'))
 +        applied = nextendo_patches.prepare_nso(exe_dir / 'main', source, g.id.lower(), catalog)
 +    except (OSError, ValueError, subprocess.CalledProcessError) as error:
 +        raise BuildError('Nextendo game adapter could not be verified; no game code was changed: ' + str(error)) from error

@@ -68,3 +68,40 @@ print(json.dumps(dict(schema=1, taskId=request["taskId"], type="result", state="
         XCTAssertEqual(result["receivedCredential"],expectedOnline)
     }
 }
+
+final class NextendoGameAlertTests: XCTestCase {
+    func testDocumentedCodesOpenTheirOwnPage() {
+        XCTAssertEqual(NextendoGameAlert(code:"2321-4992",refusal:nil).page.absoluteString, "https://wiki.nextendo.network/errors/2321-4992")
+        XCTAssertEqual(NextendoGameAlert(code:"2162-0001",refusal:nil).page.absoluteString, "https://wiki.nextendo.network/errors")
+    }
+    func testOnlyWellFormedCodes() {
+        XCTAssertTrue(NextendoGameAlert.valid("2306-0502"))
+        XCTAssertFalse(NextendoGameAlert.valid("2306-502"))
+        XCTAssertFalse(NextendoGameAlert.valid("../x"))
+    }
+    func testMessageCarriesCodeAndRefusal() {
+        let text = NextendoGameAlert(code:"2306-0807",refusal:NextendoModel.onlineRefusal("discord_unlinked")).message
+        XCTAssertTrue(text.contains("2306-0807"))
+        XCTAssertEqual(text.components(separatedBy:"\n").count, 3)
+    }
+    @MainActor func testEveryRefusalReasonHasEnglishText() {
+        for reason in ["unknown","disabled","suspended","unverified","discord_unlinked","elsewhere",nil] {
+            let english = Localization.translate(NextendoModel.onlineRefusal(reason), language:"en")
+            XCTAssertNil(english.range(of:#"[\p{Han}]"#,options:.regularExpression), english)
+        }
+    }
+}
+
+final class NextendoEngineIdentityTests: XCTestCase {
+    func testReadsTheEngineVersionRecord() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertNil(NextendoEngineIdentity.version(in: folder.path))
+        try Data(#"{"version":"1.0.0"}"#.utf8).write(to: folder.appendingPathComponent("nextendo-engine.json"))
+        XCTAssertEqual(NextendoEngineIdentity.version(in: folder.path), "1.0.0")
+        try Data(#"{"version":"1.0"}"#.utf8).write(to: folder.appendingPathComponent("nextendo-engine.json"))
+        XCTAssertNil(NextendoEngineIdentity.version(in: folder.path))
+        XCTAssertNil(NextendoEngineIdentity.version(in: nil))
+    }
+}

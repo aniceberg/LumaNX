@@ -39,6 +39,9 @@ final class WorkerOutput: @unchecked Sendable {
     private var deletedTaskIDs = Set<String>()
     private var credentialWriters: [String: FileHandle] = [:]
     private var credentialRenewals: [String: Task<Void,Never>] = [:]
+    private var gameSessions: [String: Task<Void,Never>] = [:]
+    private var shownGameErrors: [String: Set<String>] = [:]
+    @Published var gameAlert: NextendoGameAlert?
     private let credentialQueue = DispatchQueue(label: "org.lumanx.nextendo.credential-pipe")
     private var documentationWindow:NSWindow?
     @Published var canUninstallMetal = false
@@ -358,6 +361,40 @@ final class WorkerOutput: @unchecked Sendable {
             }
         }
     }
+    // While an online game runs: POST /api/nex-session every minute (the account page shows LumaNX as
+    // connected) and GET /api/session-status every 5 minutes. A session revoked on the website stops the
+    // credential renewals, so the game goes offline when its current token runs out.
+    static let gameSessionInterval: Duration = .seconds(60)
+    private func keepGameSession(for id: String) -> Task<Void,Never> {
+        Task { [weak self] in
+            var round = 0
+            while !Task.isCancelled {
+                guard let self, self.processes[id] != nil else { return }
+                var wait = Self.gameSessionInterval
+                do { try await self.nextendo.markGameSession() }
+                catch NextendoError.httpStatus(429) { wait = .seconds(300) }
+                catch {}
+                if round % 5 == 0, let status = try? await self.nextendo.gameSessionStatus(), status.revoked, !Task.isCancelled {
+                    self.credentialRenewals.removeValue(forKey:id)?.cancel()
+                    self.error = "此设备的 Nextendo 会话已在网站上撤销。当前凭据到期后联机将停止；请退出游戏，然后在设置中重新登录 Nextendo。"
+                    return
+                }
+                round += 1
+                try? await Task.sleep(for: wait)
+            }
+        }
+    }
+    /// A game showed its error screen (Worker: online.game_error_code). Online launches show the code,
+    /// Nextendo's online-status reason when play is refused, and the matching wiki page.
+    private func gameErrorShown(_ code: String, task id: String) {
+        guard tasks.first(where:{$0.id==id})?.network == "nextendo", NextendoGameAlert.valid(code),
+              !(shownGameErrors[id]?.contains(code) ?? false) else { return }
+        shownGameErrors[id, default:[]].insert(code)
+        Task {
+            let status = try? await nextendo.gameOnlineStatus()
+            gameAlert = NextendoGameAlert(code: code, refusal: status.flatMap { $0.allow ? nil : NextendoModel.onlineRefusal($0.reason) })
+        }
+    }
     func launchOnline(_ game: Game, offlineWhenSignedOut: Bool = false) {
         guard !executionBusy, queue.isEmpty, runtimeReady else { error = "构建与游戏运行互斥，请等待当前任务结束。"; return }
         let library = preferences.library
@@ -378,6 +415,18 @@ final class WorkerOutput: @unchecked Sendable {
             // used if this fails, and the Worker still looks the server addresses up at launch.
             var network: [String:Any]? = nil
             if credential != nil { network = (try? await nextendo.verifyDeveloperNetworkConfiguration())?.request }
+            // Refused accounts and sessions revoked on the website stop here with the reason, instead of
+            // a communication error inside the game. Unreachable status routes do not block the launch.
+            if credential != nil {
+                if (try? await nextendo.gameSessionStatus())?.revoked == true {
+                    checkingLaunchAccount = false
+                    self.error = "此设备的 Nextendo 会话已在网站上撤销。请在设置中退出 Nextendo 并重新登录。"; return
+                }
+                if let status = try? await nextendo.gameOnlineStatus(), !status.allow {
+                    if status.reason == "elsewhere" { notice = NextendoModel.onlineRefusal(status.reason) }
+                    else { checkingLaunchAccount = false; self.error = NextendoModel.onlineRefusal(status.reason); return }
+                }
+            }
             checkingLaunchAccount = false
             guard !executionBusy, queue.isEmpty, library == preferences.library,
                   engineDir == preferences.onlineEngineDir else { return }
@@ -387,6 +436,7 @@ final class WorkerOutput: @unchecked Sendable {
                 let id = worker("launch",extra:request.merging(extra) {$1},credential:credential)
                 executionTask = id
                 if credentialWriters[id] != nil { credentialRenewals[id] = renewCredentials(for:id) }
+                if processes[id] != nil { gameSessions[id] = keepGameSession(for:id) }
             } else if offlineWhenSignedOut, game.ready == true {
                 launch(game, offline: true)
             } else {
@@ -609,6 +659,7 @@ final class WorkerOutput: @unchecked Sendable {
                 pipe.fileHandleForReading.readabilityHandler = nil; err.fileHandleForReading.readabilityHandler = nil
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.15) {
                     self.credentialRenewals.removeValue(forKey:id)?.cancel()
+                    self.gameSessions.removeValue(forKey:id)?.cancel(); self.shownGameErrors[id] = nil
                     if let writer = self.credentialWriters.removeValue(forKey:id) { self.credentialQueue.async { try? writer.close() } }
                     self.suspensions.removeValue(forKey:id)?.resume()
                     self.processes[id] = nil; try? FileManager.default.removeItem(at:file)
@@ -676,6 +727,7 @@ final class WorkerOutput: @unchecked Sendable {
             tasks.insert(.init(id:id,operation:e["operation"] as? String ?? "worker",state:"failed",gameId:e["gameId"] as? String,started:(e["started"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970),at:0)
         }
         if lastWorkerEvent[id] != nil {lastWorkerEvent[id]=Date()}
+        if e["type"] as? String == "gameError", let code = e["code"] as? String { gameErrorShown(code, task:id); return }
         if e["type"] as? String == "check", tasks.contains(where:{$0.id==id && $0.operation=="preflight"}), let check=Self.decode(ToolCheck.self,e["check"]) {
             if let index=checks.firstIndex(where:{$0.id==check.id}) {checks[index]=check} else {checks.append(check)}
         }

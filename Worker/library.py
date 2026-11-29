@@ -306,13 +306,14 @@ def catalog(c):
     c.begin('读取游戏库',1,1); cat=c.catalog(); ps=profiles(c.engine) if selected_engine else {}
     from incremental import pipeline_version
     from derived import plan, supported
-    from online import select_engine, offline_runtime as online_runtime
+    from online import select_engine, offline_runtime as online_runtime, engine_version, newer_engine
     try:
         online_engine = select_engine(c.r)
         online_profiles = profiles(online_engine)
         online_dynamic = supported(online_engine)
         online_engine_issue = None
     except (Failure, OSError, ValueError, IndexError) as error:
+        online_engine = None
         online_profiles, online_dynamic = {}, False
         online_engine_issue = str(error) if isinstance(error, Failure) else '所选联机引擎不可用，请在设置中重新选择。'
     pipeline=pipeline_version()
@@ -327,6 +328,14 @@ def catalog(c):
         if selected: g['display']=selected['display'] or p['builds'].get(strategy.get('version',p['package']),{}).get('display',strategy.get('version',''))
         nas_online=g.get('nasRuntime',{}).get('slot')=='nextendo-shared'
         g['onlineReady']=nas_online or any((c.library/'games'/g['id']/name/'current/online/routes.tsv').is_file() for name in ('nextendo','nextendo-shared'))
+        # The engine an online build was made with, and whether the selected engine is newer.
+        if g['onlineReady']:
+            built=next((read(c.library/'games'/g['id']/name/'current/manifest.json',{}).get('nextendoEngineVersion')
+                        for name in ('nextendo-shared','nextendo') if (c.library/'games'/g['id']/name/'current/manifest.json').is_file()),None)
+            if built is None and nas_online: built=g.get('nasRuntime',{}).get('nextendoEngineVersion')
+            if built: g['onlineEngineVersion']=built
+            current=engine_version(online_engine) if online_engine else None
+            if current and newer_engine(current,built): g['nextendoEngineUpdate']=current
         g['sourcesOnNAS']=any(p.get('nasSource') for p in g['packages'])
         g['localManagedSourceSize']=sum({p['path']:p.get('size',0) for p in g['packages'] if not p.get('nasSource')}.values())
         g['onlinePreparation'] = (online_preparation(g, online_profiles.get(g['id']), online_dynamic)
