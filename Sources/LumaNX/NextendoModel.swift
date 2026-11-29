@@ -5,7 +5,7 @@ import SwiftUI
 /// Account state for optional Nextendo play. Tokens stay inside NextendoCore's
 /// Keychain store; only the public client ID is kept in preferences.
 @MainActor final class NextendoModel: ObservableObject {
-    static let scopes = ["identity", "friends", "game.matchmaking", "presence"]
+    static let scopes = ["identity", "friends", "game.matchmaking", "presence", "nextrupees.user"]
     /// Access tokens last an hour; renew before a launch unless 50 minutes remain.
     static let launchAccessLifetime: TimeInterval = 50 * 60
     @Published private(set) var account: NextendoAccountSummary?
