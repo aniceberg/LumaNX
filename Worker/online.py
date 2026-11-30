@@ -138,6 +138,15 @@ def toolchain(c, repo, env):
     try: env['DM_OPENSSL_ROOT'] = str(_modules(repo)[0].prepare('macos'))
     except ERRORS as error: raise Failure('无法准备 Nextendo 加密组件，请检查网络后重试。') from error
 
+# Switch 2 games Nextendo documents on its games page (wiki.nextendo.network/games) but leaves out of the
+# signed catalog, with the one version it accepts. They run without Nextendo's signed game patches: their
+# own TLS trusts the system roots, which the host serves as Nextendo's (see ROOTS).
+UNPATCHED = {'0400C3F00006E000': '1.8.0',   # Mario Kart World (from the registered NUP update, mario_kart_world.py)
+             '0400486024DEC000': '1.1.1'}   # The Legend of Zelda: Ocarina of Time (NextRupees)
+
+def unpatched(game_id, version):
+    return version is not None and UNPATCHED.get(game_id.upper()) == version
+
 def policy(catalog, game_id, version=None):
     """Require an enabled title and check the exact version as soon as it is known."""
     row = next((r for r in catalog.get('games',[]) if game_id.lower() in [t.lower() for t in r['title_ids']]), None)

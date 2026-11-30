@@ -3,7 +3,9 @@
 
 The patch ports NX Port Studio's networking (MIT) and its stale float
 storage fix. It changes nothing the shader chain covers, so every shader already built for
-offline play stays valid; that is checked below.
+offline play stays valid; that is checked below. The engine starts from the same signed copy the
+app bundles (bundle_engine.py): signing rewrites the translator tools' bytes, which the shader chain
+fingerprints, so an engine made from the unsigned snapshot could not reuse the app's shaders.
 """
 import argparse
 from pathlib import Path
@@ -38,7 +40,10 @@ def make(target, profiles=()):
     record = identity()
     partial = target.with_name(target.name + '.partial')
     shutil.rmtree(partial, ignore_errors=True)
-    shutil.copytree(BASE, partial)
+    sys.path.insert(0, str(ROOT/'scripts'))
+    from bundle_engine import stage_signed_engine
+    stage_signed_engine(BASE, partial)
+    offline = chain(partial)
     subprocess.run(['git', 'init', '-q'], cwd=partial, check=True)   # apply relative to this folder, not an enclosing checkout
     subprocess.run(['git', 'apply', '--whitespace=nowarn', str(PATCH)], cwd=partial, check=True)
     shutil.rmtree(partial/'.git')
@@ -46,7 +51,7 @@ def make(target, profiles=()):
     for profile in profiles:
         if not (profile/'game.tsv').is_file(): raise SystemExit(f'{profile} is not a game profile')
         shutil.copytree(profile, partial/'dm/games'/profile.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns('c1_full.tsv', 'cb_extent.tsv', '__pycache__'))
-    if chain(partial) != chain(BASE): raise SystemExit('The patch changed the shader chain; offline shaders would not be reusable')
+    if chain(partial) != offline: raise SystemExit('The patch changed the shader chain; offline shaders would not be reusable')
     import json
     (partial/IDENTITY).write_text(json.dumps(record, indent=2) + '\n')
     partial.rename(target)

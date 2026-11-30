@@ -331,7 +331,8 @@ def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shar
     cp(modules,'modules')
     mkw_update = gp.id==mkw.TITLE and gp.get('package')==mkw.INTERNAL
     if online.enabled(c):
-        online.install(root,stage,gp.builds()[gp.get('package')]['display'],gp.get('name') or gp.id,patch_free=mkw_update)
+        display=gp.builds()[gp.get('package')]['display']
+        online.install(root,stage,display,gp.get('name') or gp.id,patch_free=mkw_update or (gp.id!=mkw.TITLE and online.unpatched(gp.id,display)))
     cp(aoc,'aoc')
     from runtime_payload import copy_shaders
     loose=online.enabled(c) and not online.reads_images(repo)
@@ -443,10 +444,11 @@ def build(c,target='macos'):
         logs=root/'logs'; logs.mkdir(exist_ok=True); st=Stages(c,root,getattr(c,'buildGraph',None),getattr(c,'legacyStageInputs',None))
         strategy=read(root/'identity.json',{}).get('preparation',{})
         own=strategy.get('mode')=='derived'
-        patch_free=online.enabled(c) and mkw.update_selected(g)
+        documented=online.enabled(c) and g['id']!=mkw.TITLE and not own and online.unpatched(gp.id,gp.builds()[gp.get('package')]['display'])
+        patch_free=online.enabled(c) and (mkw.update_selected(g) or documented)
         if patch_free:
             if c.r.get('nextendoNetworkConfigVerified') is not True:
-                raise Failure('请在 LumaNX 中登录 Nextendo 并验证 Mario Kart World 联机配置。')
+                raise Failure('请在 LumaNX 中登录 Nextendo 并验证联机配置。' if documented else '请在 LumaNX 中登录 Nextendo 并验证 Mario Kart World 联机配置。')
             row={'protocol':'npln'}
         elif online.enabled(c):
             c.begin('验证 Nextendo 游戏目录')
@@ -527,7 +529,7 @@ def build(c,target='macos'):
         if online.enabled(c):
             c.begin('准备 Nextendo 联机组件')
             if patch_free:
-                version=mkw.RETAIL
+                version=mkw.RETAIL if not documented else gp.builds()[gp.get('package')]['display']
             elif own:
                 version=gp.builds()[gp.get('package')]['display']
                 row=online.policy(catalog,gp.id,version)

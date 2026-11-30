@@ -131,9 +131,12 @@ struct NextendoPreparationStatus {
     let game: Game
     let catalog: NextendoCatalogSnapshot?
 
-    var patchFree: Bool {
-        game.id == "0400C3F00006E000" && game.onlinePreparation?.patchFree == true && game.onlinePreparation?.version == "1.8.0"
+    /// A Switch 2 game Nextendo documents outside its signed catalog (Worker/online.py UNPATCHED): the worker
+    /// marks it patch-free only when the version being prepared is the one Nextendo accepts.
+    private var documentedVersion: String? {
+        game.onlinePreparation?.patchFree == true ? game.onlinePreparation?.version : nil
     }
+    var patchFree: Bool { documentedVersion != nil }
     var targetVersion: String? { row != nil || patchFree ? game.onlinePreparation?.version : nil }
     var eligibility: NextendoGameEligibility {
         let result = catalog?.evaluate(titleID:game.id,installedVersion:game.onlinePreparation?.version) ?? .catalogUnavailable
@@ -145,7 +148,7 @@ struct NextendoPreparationStatus {
         return catalog?.catalog?.games.first { $0.titleIDs.contains(game.id.lowercased()) }
     }
     var acceptedVersions: [String] {
-        if patchFree && row == nil { return ["1.8.0"] }
+        if let documentedVersion, row == nil { return [documentedVersion] }
         guard let row, case .exact(let versions) = row.versionPolicy else { return [] }
         return versions
     }
@@ -160,7 +163,7 @@ struct NextendoPreparationStatus {
     }
     var installedVersionNotAccepted: Bool {
         guard game.ready == true, let installedRetailVersion else { return false }
-        if patchFree && row == nil { return installedRetailVersion != "1.8.0" }
+        if let documentedVersion, row == nil { return installedRetailVersion != documentedVersion }
         guard let row else { return false }
         if case .versionNotAccepted = row.evaluate(installedVersion:installedRetailVersion) { return true }
         return false

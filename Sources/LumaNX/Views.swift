@@ -212,6 +212,8 @@ struct GameDetail: View {
                     HStack(alignment:.top,spacing:16) {
                         GameDetailField(title:"Title ID",value:game.id,monospaced:true)
                         if game.ready==true {GameDetailField(title:"当前运行版本",value:displayedVersion)}
+                        // The engine the online build was compiled with; builds from before engine versioning have none.
+                        if game.onlineReady==true {GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil)}
                     }
                     if game.sourcesOnNAS == true {
                         Label(L("源文件位于 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)

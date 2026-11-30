@@ -290,9 +290,10 @@ def online_preparation(game, profile, dynamic):
         return {'issues':issues}
     strategy = plan(game, profile, dynamic)
     # The derived profile reads the merged game's control metadata during extraction.
-    patch_free = mkw.update_selected(game) and not issues
-    version = (mkw.RETAIL if patch_free else
+    version = (mkw.RETAIL if mkw.update_selected(game) else
                profile['builds'].get(strategy['version'], {}).get('display') if strategy['mode'] == 'registered' else None)
+    from online import unpatched
+    patch_free = (mkw.update_selected(game) or (game['id'] != mkw.TITLE and unpatched(game['id'], version))) and not issues
     result = {'version':version, 'issues':issues}
     if patch_free: result['patchFree']=True
     return result
