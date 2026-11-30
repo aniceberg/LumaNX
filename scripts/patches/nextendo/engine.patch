@@ -1,3 +1,52 @@
+diff --git a/dm/games/0400C3F00006E000/patches.py b/dm/games/0400C3F00006E000/patches.py
+index 26d4e47..a6d9134 100644
+--- a/dm/games/0400C3F00006E000/patches.py
++++ b/dm/games/0400C3F00006E000/patches.py
+@@ -52,3 +52,44 @@ BINDING = [
+      'why': "the game's own interval choice, found by its function's fingerprint on any build that keeps the function",
+      'checked': 'v0 and 1.8.0 mains: one function with each fingerprint, the sites and the free registers read by disassembly (2026-11-08, 1.8.0 2026-11-12)'},
+ ]
++
++
++# Online play: the gRPC cleanup the NPLN worker ('nn.npln.Worker') runs after the last request of a room is freed twice. The function at main+0x10caba0 (1.8.0) frees a
++# container's list ([x0+0x20], next at +0x38; each node unreferenced by main+0x10caa90 and freed through the allocator at main+0x122e150). Leaving multiplayer, one node's next
++# already holds freed-memory contents (0x431985xx_xxxxxxxx, never a guest address), and the next pass loads [garbage+0x38]: SIGSEGV at main+0x10cabcc, three times in a row
++# (2026-11-28/29; each right after the game closed its race sockets and exchanged one gRPC request with the server). The guard ends the walk at a next that is not an 8-byte
++# aligned address below 2^40 (guest addresses are below 2^39), leaking what follows instead of freeing it. x16 is free there (after the free call, before the loop head).
++_list_next = 0x10cabe4   # mov x20,x22; cbnz x22,loop  ->  b stub
++_list_loop, _list_done = 0x10cabcc, 0x10cabec
++
++
++def _cond(op, rt, frm, to):   # cbz/cbnz xN (op 0xb4/0xb5) or b.cond (op 0x54, rt = condition)
++    off = (to - frm) >> 2; assert -(1 << 18) <= off < (1 << 18)
++    return (op << 24) | ((off & 0x7ffff) << 5) | rt
++
++
++def grpc_list_guard(ctx):
++    here, emit = ctx.here, ctx.emit
++    ctx.site(_list_next, 'f40316aa')       # mov x20, x22
++    ctx.site(_list_next + 4, '36ffffb5')   # cbnz x22, main+0x10cabcc
++    start = here()
++    done = start + 4 * 7
++    emit(_cond(0xb4, 22, here(), done))    # cbz x22, done       the end of the list
++    emit(0xd368fed0)                       # lsr x16, x22, #40
++    emit(_cond(0xb5, 16, here(), done))    # cbnz x16, done      not a guest address
++    emit(0xf2400adf)                       # tst x22, #7
++    emit(_cond(0x54, 1, here(), done))     # b.ne done           not 8-byte aligned
++    emit(0xaa1603f4)                       # mov x20, x22
++    emit(B(here(), _list_loop))            # the next node, as before
++    assert here() == done
++    emit(B(here(), _list_done))
++    ctx.put(_list_next, [B(_list_next, start)], "online: the NPLN worker's gRPC list cleanup stops at a freed node's next instead of crashing on leaving multiplayer")
++
++
++STUBS = {'d00e4f399e411d0613aa8d26b1c02fef': grpc_list_guard}   # 1.8.0 (v917504) main
++
++BINDING.append(
++    {'what': "NPLN gRPC list cleanup stops at a freed node", 'now': 'build', 'goal': 'game', 'purpose': 'runtime',
++     'why': "a use-after-free in the game's gRPC cleanup when leaving online play on Nextendo; the trigger is likely the server's reply, so the guard only ends the walk",
++     'blocked': 'one main checked; no function-matched form yet',
++     'checked': 'disassembly of the 1.8.0 main and three crash dumps at main+0x10cabcc (2026-11-29)'})
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
 index 434d2e5..e94672e 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
@@ -2986,10 +3035,10 @@ index 305d842..27e6d8d 100644
 +SKF("_ZN2nn6socket8ShutdownEiNS0_14ShutdownMethodE", h_sk_Shutdown21, int s, int h) { return dm_net_shutdown(s, h); }
 diff --git a/dm/host/hle_net_backend.c b/dm/host/hle_net_backend.c
 new file mode 100644
-index 0000000..35b8c1a
+index 0000000..8077cd2
 --- /dev/null
 +++ b/dm/host/hle_net_backend.c
-@@ -0,0 +1,1157 @@
+@@ -0,0 +1,1171 @@
 +// Opt-in Apple IPv4 transport. The default offline hooks retain their previous answers.
 +// ABI references: Atmosphere-NX socket_types.hpp / socket_errno.hpp; switchbrew/libnx socket.c.
 +// Horizon uses BSD sockaddr (length + u8 family), Linux errno numbers, O_NONBLOCK=0x800,
@@ -3162,6 +3211,13 @@ index 0000000..35b8c1a
 +}
 +static int net_host_result(int result, int err) { return result < 0 ? net_error(net_errno(err)) : result; }
 +static uint64_t net_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
++uint32_t dm_thread_current_handle(void);
++// DM_NET_TRACE: teardown events (close, shutdown, hang-up and error readiness), with the guest
++// thread, so a game's network shutdown can be followed. Descriptor numbers and results only.
++static void net_trace_teardown(const char *op, int fd, const char *kind, long result, int a) {
++    const char *s = getenv("DM_NET_TRACE"); if (!s || !atoi(s)) return;
++    fprintf(stderr, "net: %s guest_fd=%d kind=%s result=%ld errno=%d arg=%d thread=%#x\n", op, fd, kind, result, result < 0 ? t_net_errno : 0, a, dm_thread_current_handle());
++}
 +static void net_trace(const char *op, int fd, long result) {
 +    const char *s = getenv("DM_NET_TRACE");
 +    if (s && atoi(s)) fprintf(stderr, "net: %s guest_fd=%d result=%ld errno=%d\n", op, fd, result, result < 0 ? t_net_errno : 0);
@@ -3343,10 +3399,13 @@ index 0000000..35b8c1a
 +int dm_net_close(int guest) {
 +    // Event counters are local synchronization descriptors, including offline.
 +    pthread_mutex_lock(&g_net_lock);
-+    int event = guest >= 0 && guest < NET_MAX && g_sockets[guest].used && g_sockets[guest].event;
++    int used = guest >= 0 && guest < NET_MAX && g_sockets[guest].used;
++    int event = used && g_sockets[guest].event, type = used ? g_sockets[guest].type : 0;
 +    uint64_t generation = event ? g_sockets[guest].generation : 0;
 +    pthread_mutex_unlock(&g_net_lock);
-+    return event ? net_close_owned(guest, 1, generation) : net_gate() ? net_close_owned(guest, 0, 0) : -1;
++    int result = event ? net_close_owned(guest, 1, generation) : net_gate() ? net_close_owned(guest, 0, 0) : -1;
++    net_trace_teardown("close", guest, event ? "event" : type == 1 ? "stream" : type == 2 ? "datagram" : "unused", result, 0);
++    return result;
 +}
 +int dm_net_close_generation(int guest, uint64_t generation) { return net_close_owned(guest, 1, generation); }
 +void dm_net_finalize(void) { net_resolver_finalize(); for (int i = 0; i < NET_MAX; i++) { pthread_mutex_lock(&g_net_lock); int used = g_sockets[i].used; pthread_mutex_unlock(&g_net_lock); if (used) net_close_owned(i, 0, 0); } net_keep_finalize(); }
@@ -3411,7 +3470,8 @@ index 0000000..35b8c1a
 +    if (!net_gate()) return -1;
 +    if (how < 0 || how > 2) return net_error(22);
 +    net_ref r; if (net_borrow(guest, &r)) return -1;
-+    int methods[] = {SHUT_RD, SHUT_WR, SHUT_RDWR}; int result = shutdown(r.fd, methods[how]), err = errno; close(r.fd); return net_host_result(result, err);
++    int methods[] = {SHUT_RD, SHUT_WR, SHUT_RDWR}; int result = shutdown(r.fd, methods[how]), err = errno; close(r.fd);
++    result = net_host_result(result, err); net_trace_teardown("shutdown", guest, r.type == 1 ? "stream" : "datagram", result, how); return result;
 +}
 +static int net_fcntl_impl(int guest, int cmd, int flags) {
 +    net_event *event = net_event_acquire(guest);
@@ -3667,6 +3727,9 @@ index 0000000..35b8c1a
 +        }
 +        if (result || (timeout_ms >= 0 && net_ms() - start >= (uint64_t)timeout_ms)) break;
 +    }
++    if (result > 0) for (uint64_t i = 0; i < count; i++)
++        if (guest[i].fd >= 0 && (guest[i].revents & (8 | 16 | 32)))   // POLLERR, POLLHUP, POLLNVAL
++            net_trace_teardown("poll-revents", guest[i].fd, events[i] ? "event" : "socket", guest[i].revents, (uint16_t)guest[i].events);
 +    if (result >= 0) for (uint64_t i = 0; i < count; i++) {
 +        if (net_guest_copyout((char *)fds + i * sizeof *guest + offsetof(dm_net_pollfd, revents), &guest[i].revents, sizeof guest[i].revents)) { result = -1; stage = DM_POLL_BUFFER; break; }
 +    }
@@ -4505,10 +4568,10 @@ index 0000000..a1be994
 +}
 diff --git a/dm/host/hle_nextendo_apple.m b/dm/host/hle_nextendo_apple.m
 new file mode 100644
-index 0000000..d948f77
+index 0000000..f2b838e
 --- /dev/null
 +++ b/dm/host/hle_nextendo_apple.m
-@@ -0,0 +1,597 @@
+@@ -0,0 +1,600 @@
 +// Native Nextendo credentials and account requests. This bridge never mints an nx2
 +// proof: its HMAC is checked by Nextendo, while the host checks identity and expiry.
 +#import <Foundation/Foundation.h>
@@ -5014,9 +5077,12 @@ index 0000000..d948f77
 +    NSMutableDictionary *claims = [@{@"iss":@"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com", @"aud":@"ed9e2f05d286f7b8",
 +        @"typ":@"id_token", @"sub":session_hex(0), @"jti":NSUUID.UUID.UUIDString.lowercaseString, @"di":session_hex(1), @"bs:did":session_hex(1),
 +        @"sn":@"XAW10000000000", @"hm":@YES, @"iat":@((uint64_t)floor(now)), @"exp":@(expiry), @"nnex":c.token, @"tv":version} mutableCopy];
-+    // app_id: only for titles whose NPLN tenant is another title's (the Nintendo Switch Online classics).
-+    static const char *const sharedTenant[] = {"0100d870045b6000","01008d300c50c000","0100c62011050000","010012f017576000","0100b3c014bda000","0100c9a00ece6000"};
-+    NSString *title = [@DM_GAME_ID lowercaseString];
++    // app_id: only for titles that share another title's endpoint or NPLN tenant (Nextendo's list): the Nintendo
++    // Switch Online classics, Pokémon Scarlet (Violet's tenant) and Monster Hunter Rise JP/HK (the US/EU one).
++    // The value is the running title ID, 16 uppercase hex digits. hm stays true: games read it as online allowed.
++    static const char *const sharedTenant[] = {"0100D870045B6000","01008D300C50C000","0100C62011050000","010012F017576000","0100B3C014BDA000","0100C9A00ECE6000",
++        "0100A3D008C5C000","0100559011740000"};
++    NSString *title = [@DM_GAME_ID uppercaseString];
 +    for (size_t i = 0; i < sizeof sharedTenant / sizeof *sharedTenant; i++) if ([title isEqual:@(sharedTenant[i])]) claims[@"app_id"] = title;
 +    NSData *headerData = [NSJSONSerialization dataWithJSONObject:header options:NSJSONWritingSortedKeys error:nil], *claimData = [NSJSONSerialization dataWithJSONObject:claims options:NSJSONWritingSortedKeys error:nil];
 +    if (!headerData || !claimData) { pthread_mutex_unlock(&accountLock); return nil; }
@@ -5570,10 +5636,10 @@ index 0000000..90ad921
 +size_t dm_nextendo_routes_count(void) { return atomic_load(&policy_status) == DM_NEXTENDO_ROUTES_READY ? route_count : 0; }
 diff --git a/dm/host/hle_nextendo_social_apple.m b/dm/host/hle_nextendo_social_apple.m
 new file mode 100644
-index 0000000..e66e951
+index 0000000..e94e309
 --- /dev/null
 +++ b/dm/host/hle_nextendo_social_apple.m
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,174 @@
 +// Real, bounded friend snapshots. HTTP/schema failures never become empty lists.
 +#import "nextendo_api_apple.h"
 +#include "nextendo_social.h"
@@ -5706,12 +5772,11 @@ index 0000000..e66e951
 +static uint32_t publish_now(unsigned status,const uint8_t *app_field,size_t size) { @autoreleasepool {
 +    uint64_t generation=0; NSString *proof=dm_nextendo_api_passive_bearer(&generation);
 +    if(!proof)return DM_ACCOUNT_FAIL;
-+    NSString *title=[@DM_GAME_ID lowercaseString];
-+    id name=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
-+    if(![name isKindOfClass:NSString.class]||![name length])name=title;
-+    NSData *field=[NSData dataWithBytes:app_field length:size];
-+    NSDictionary *object=@{@"status":@(status),@"app_id":title,@"jeu":name,@"app_field":[field base64EncodedStringWithOptions:0],
-+        @"plateforme":@"LumaNX",@"app_detail":@""};
++    // Nextendo's presence endpoint reads only status, app_id, app_detail, platform and pf; a third-party
++    // game client is "emulator" ("app" is for companions and never overrides a game's presence).
++    (void)app_field; (void)size;
++    NSString *title=[@DM_GAME_ID uppercaseString];
++    NSDictionary *object=@{@"status":@(status),@"app_id":title,@"app_detail":@"",@"platform":@"emulator"};
 +    NSData *body=[NSJSONSerialization dataWithJSONObject:object options:0 error:nil];
 +    if(!body)return DM_ACCOUNT_FAIL;
 +    uint8_t response[4096];size_t count=0;
@@ -7037,7 +7102,7 @@ index 0000000..8886c34
 +}
 +#pragma clang diagnostic pop
 diff --git a/dm/host/hle_thread.c b/dm/host/hle_thread.c
-index 7a39960..2fc55d6 100644
+index 7a39960..dc385b6 100644
 --- a/dm/host/hle_thread.c
 +++ b/dm/host/hle_thread.c
 @@ -11,6 +11,7 @@
@@ -7064,7 +7129,16 @@ index 7a39960..2fc55d6 100644
      // SVC exit without G: bit 0 = inside an SVC, bit 1 = a pause was requested. The exit clears bit 0 with one compare-and-swap when bit 1 is clear, and takes G only otherwise;
      // the requester sets bit 1 and treats the thread as stopped only if bit 0 was set, so a thread it counts as stopped in an SVC cannot leave the SVC without G (svc_regs stays valid for GetThreadContext3)
      _Atomic int svc_state;
-@@ -247,6 +250,8 @@ void dm_thread_native_wait(int entering) {
+@@ -164,6 +167,8 @@ static thr_t *cur(void) {
+ // the caller's core runs until it blocks before the signalling thread continues.
+ // See docs/reference/threads.md, "Same-core wake handoffs", for the movie lifetime failure this prevents.
+ // svc_thread calls it after waking such a thread. Wait for guest blocking, not a host dispatch snapshot or a wall-clock deadline: neither establishes that the work has finished.
++// Diagnostics: the calling guest thread's handle, 0 on a host thread (never dies, unlike cur()).
++uint32_t dm_thread_current_handle(void) { thr_t *t = pthread_getspecific(g_keythr); return t ? t->handle : 0; }
+ void dm_thread_mark_host(void) { thr_t *t = pthread_getspecific(g_keythr); if (t) t->host_owned = 1; }
+ // Holding G. wake() clears wkind before the pthread resumes; it must already count as runnable in that window, even if Mach still reports WAITING / STOPPED.
+ // Explicit host GPU work and contended native codec locks do not occupy a guest core. Ordinary host dispatch delays and HLE calls do, until a guest wait / sleep / exit or a service request (dm_thread_service_request) says otherwise.
+@@ -247,6 +252,8 @@ void dm_thread_native_wait(int entering) {
      g_unlock();
  }
  
@@ -7073,7 +7147,7 @@ index 7a39960..2fc55d6 100644
  // The peers a handoff waits for are the ones it made runnable, not every runnable higher-priority thread of the core. The host runs a
  // lower-priority thread beside busy higher-priority threads of its core all the time (it has no per-core scheduler; core_preempt aside),
  // and waiting for those threads at a wake had no bound: Tears of the Kingdom's BootupBackgroundWorkThread (priority 58) waited at each
-@@ -497,6 +502,7 @@ static void on_pause_sig(int sig, siginfo_t *si, void *uc_) {
+@@ -497,6 +504,7 @@ static void on_pause_sig(int sig, siginfo_t *si, void *uc_) {
  // called by the gate on SVC entry / exit (gate_dispatch in hle.c)
  void thr_svc_enter(uint64_t *regs, uint64_t pc) {
      thr_t *t = pthread_getspecific(g_keythr); if (!t) return;
@@ -7081,7 +7155,7 @@ index 7a39960..2fc55d6 100644
      t->svc_pc = pc; t->svc_x18 = (uint64_t)(uintptr_t)pthread_getspecific(g_key18); atomic_store(&t->svc_regs, regs); atomic_fetch_or(&t->svc_state, 1);
      if (atomic_load_explicit(&t->qos_pending, memory_order_relaxed) && atomic_exchange(&t->qos_pending, 0)) {
          g_lock(); qos_apply(t); g_unlock();
-@@ -505,6 +511,15 @@ void thr_svc_enter(uint64_t *regs, uint64_t pc) {
+@@ -505,6 +513,15 @@ void thr_svc_enter(uint64_t *regs, uint64_t pc) {
  }
  void thr_svc_leave(void) {
      thr_t *t = pthread_getspecific(g_keythr); if (!t) return;
@@ -7097,7 +7171,7 @@ index 7a39960..2fc55d6 100644
      int in = 1; if (atomic_compare_exchange_strong(&t->svc_state, &in, 0)) { atomic_store(&t->svc_regs, NULL); return; }   // no pause requested: G is not needed (every other thread's SVC takes it)
      g_lock();
      while (t->pause_req) { t->paused = 1; pthread_cond_broadcast(&t->pcv); g_cond_wait(&t->pcv, NULL); }
-@@ -1405,6 +1420,69 @@ int hle_get_transfer_memory(uint32_t handle, hle_transfer_memory *memory) {
+@@ -1405,6 +1422,69 @@ int hle_get_transfer_memory(uint32_t handle, hle_transfer_memory *memory) {
  }
  
  // ---------- SystemEvent of the service layer ----------
@@ -7535,7 +7609,7 @@ index 0000000..b905a65
 +#endif
 diff --git a/dm/host/net_eventfd.inc b/dm/host/net_eventfd.inc
 new file mode 100644
-index 0000000..ee6597c
+index 0000000..519c7d4
 --- /dev/null
 +++ b/dm/host/net_eventfd.inc
 @@ -0,0 +1,135 @@
@@ -7600,7 +7674,7 @@ index 0000000..ee6597c
 +        net_event_changed(e);
 +    }
 +    pthread_mutex_unlock(&g_net_lock);
-+    if (fd < NET_MAX) return fd;
++    if (fd < NET_MAX) { net_trace_teardown("eventfd", fd, "event", fd, flags); return fd; }
 +    error = EMFILE;
 +fail:
 +    for (int k = 0; k < 2; k++) for (int j = 0; j < 2; j++) if (e->notify[k][j] >= 0) close(e->notify[k][j]);
