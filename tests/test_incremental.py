@@ -163,6 +163,16 @@ class IncrementalBuildTests(unittest.TestCase):
         self.work=incremental.workspace(self.c,self.c.game(),target,'unused')
         return result
 
+    def test_compacted_build_restores_without_rerunning_any_producer(self):
+        import compact_cache
+        with patch.object(compact_cache, 'MIN_BYTES', 1):
+            self.build()
+            before = self.events()
+            self.assertTrue(compact_cache.manifest(self.work)['files'])
+            self.build()
+            self.assertEqual(self.events(), before)
+            self.assertTrue(compact_cache.manifest(self.work)['files'])
+
     def events(self): return (self.work/'events').read_text().splitlines()
     def delta(self, change):
         before=self.events();change();self.build();return self.events()[len(before):]

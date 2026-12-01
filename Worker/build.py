@@ -51,6 +51,7 @@ class ShaderProgress:
 class Stages:
     def __init__(self,c,root,graph=None,legacy=None):
         from incremental import cache_object, checkpoints
+        __import__('compact_cache').restore(c, root)
         self.c=c; self.root=root; self.file=root/'checkpoints.json'; self.saved=checkpoints(self.file)
         self.warningfile=root/'checkpoint-warnings.json';self.warnings=cache_object(self.warningfile)
         self.graph=graph;self.legacy=legacy or {}
@@ -738,3 +739,8 @@ def launch(c):
             elif 'unimplemented' in tail or '[RED]' in tail: summary='游戏运行遇到引擎兼容问题。请查看日志；实验性配置可能尚不能正常运行。'
             raise Failure(summary,error.diagnostic)
         return {'gameId':g['id']}
+
+
+# Keep storage maintenance outside the build recipe: packing changes no producer
+# inputs and must never invalidate shader/code checkpoints.
+build = __import__('compact_cache').after_build(build)
