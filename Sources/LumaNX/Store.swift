@@ -97,12 +97,20 @@ final class WorkerOutput: @unchecked Sendable {
     var metalInstalled: Bool { checks.contains { $0.name == "Metal 编译组件" && $0.ok } }
     var xcodeInstalled: Bool { checks.contains { $0.name == "Xcode" && $0.ok } }
     var xcodeInitialized: Bool { checks.contains { $0.name == "Xcode 初始设置" && $0.ok } }
+    lazy var appUpdater = AppUpdater(storage:privateRoot.appendingPathComponent("app-updates",isDirectory:true))
+    var canInstallAppUpdate: Bool {
+        !executionBusy && !checkingEnvironment && queue.isEmpty && processes.isEmpty && !tasks.contains { $0.active }
+    }
     var canManageToolchain: Bool { !executionBusy && queue.isEmpty && !checkingEnvironment }
     var importActionTitle: String { !environmentReady ? "准备环境" : hasImportedKeys ? "添加游戏" : "开始导入" }
     var importingKeys: Bool { tasks.contains { $0.operation == "keys" && $0.active } }
     var prepareAfterImport: Bool {
         get { preferences.prepareAfterImport ?? true }
         set { preferences.prepareAfterImport = newValue; savePreferences() }
+    }
+    var removeOldBuildsAfterRebuild: Bool {
+        get { preferences.removeOldBuildsAfterRebuild ?? true }
+        set { preferences.removeOldBuildsAfterRebuild = newValue; savePreferences() }
     }
     var appearance: AppAppearance {
         get { AppAppearance(rawValue:preferences.appearance ?? "system") ?? .system }
@@ -630,7 +638,7 @@ final class WorkerOutput: @unchecked Sendable {
             self.hasImportedKeys = keys["ready"] as? Bool == true
             self.keyStatus = keys["message"] as? String ?? "尚未导入 prod.keys"
             if let records = Self.decode([TaskRecord].self,r["jobs"]) {
-                for rec in records where rec.state=="failed" || ["archiveGame","restoreGame","publishNAS","restoreNAS","backupSave","restoreSave","activateRelease","setup","clean","remove","diagnostics","prepareEngine","import","build","exportIPA","convertFiles","launch","migrate","keys","installMetal","uninstallMetal"].contains(rec.operation) {
+                for rec in records where rec.state=="failed" || ["archiveGame","restoreGame","publishNAS","publishNASSources","restoreNAS","backupSave","restoreSave","activateRelease","setup","clean","remove","diagnostics","prepareEngine","import","build","exportIPA","convertFiles","launch","migrate","keys","installMetal","uninstallMetal"].contains(rec.operation) {
                     if !self.deletedTaskIDs.contains(rec.id),!self.tasks.contains(where: { $0.id == rec.id }) { self.tasks.append(rec) }
                 }
                 self.tasks.sort { ($0.started ?? 0) > ($1.started ?? 0) }
@@ -647,6 +655,7 @@ final class WorkerOutput: @unchecked Sendable {
         let id = UUID().uuidString.lowercased()
         if operation=="catalog" {catalogWorkers+=1}
         var req: [String:Any] = ["schema":1,"taskId":id,"operation":operation,"privateRoot":privateRoot.path,"resources":resources.path,"engineDir":preferences.engineDir ?? "","library":preferences.library.isEmpty ? privateRoot.appendingPathComponent("unconfigured").path : preferences.library,"libraryId":preferences.libraryId,"developerDir":preferences.developerDir,"parentPid":ProcessInfo.processInfo.processIdentifier]
+        if operation == "build" { req["removeOldBuildsAfterRebuild"] = removeOldBuildsAfterRebuild }
         extra.forEach { req[$0] = $1 }
         // Environment setup must remain available when an old library drive is offline.
         if ["preflight","prepareEngine","installMetal","uninstallMetal","converterStatus","conversionKeys","convertFiles"].contains(operation) {
@@ -799,8 +808,8 @@ final class WorkerOutput: @unchecked Sendable {
             if let stage=e["stage"] as? String {tasks[i].stage=stage}
             if let index=e["stageIndex"] as? Int {tasks[i].stageIndex=index}
             if let count=e["stageCount"] as? Int {tasks[i].stageCount=count}
-            if e["type"] as? String == "stage" || e["resetProgress"] as? Bool == true {tasks[i].done=nil;tasks[i].total=nil;tasks[i].unit=nil}
-            if e["done"] != nil || e["total"] != nil {tasks[i].done=(e["done"] as? NSNumber)?.doubleValue;tasks[i].total=(e["total"] as? NSNumber)?.doubleValue;tasks[i].unit=e["unit"] as? String}
+            if e["type"] as? String == "stage" || e["resetProgress"] as? Bool == true {tasks[i].done=nil;tasks[i].total=nil;tasks[i].unit=nil;tasks[i].resetTransfer()}
+            if e["done"] != nil || e["total"] != nil {tasks[i].done=(e["done"] as? NSNumber)?.doubleValue;tasks[i].total=(e["total"] as? NSNumber)?.doubleValue;tasks[i].unit=e["unit"] as? String;tasks[i].sampleTransfer(now:now)}
             if let elapsed=(e["elapsed"] as? NSNumber)?.doubleValue {tasks[i].elapsed=elapsed}
             if let msg = e["message"] as? String, !msg.isEmpty { tasks[i].message = msg }
             if let state = e["state"] as? String { tasks[i].state = state }
@@ -1095,12 +1104,17 @@ final class WorkerOutput: @unchecked Sendable {
         guard let game = games.first(where:{$0.id == task.gameId}) else { return }
         if ["compressAssets","uncompressAssets"].contains(task.operation) {setAssetCompression(game,enabled:task.operation=="compressAssets");return}
         if ["archiveGame","publishNAS"].contains(task.operation) {
-            if let root=task.archiveRoot {runtimeTransfer(task.operation,game:game,extra:["archiveRoot":root])}
+            if let root=task.archiveRoot {
+                var options: [String:Any] = ["archiveRoot":root]
+                if task.operation == "publishNAS" {options["includeManagedSources"]=task.includeManagedSources ?? false}
+                runtimeTransfer(task.operation,game:game,extra:options)
+            }
             else if task.operation == "publishNAS" {publishPlayableGame(game)}
             else {archiveGame(game)}
         }
         else if task.operation == "restoreGame" {restoreGame(game)}
         else if task.operation == "restoreNAS" {moveNASGameBackToMac(game)}
+        else if task.operation == "publishNASSources" {runtimeTransfer(task.operation,game:game)}
         else if task.operation == "backupSave" { performRecovery("backupSave",game:game) }
         else if task.operation == "restoreSave" {
             if let id=task.backupId {performRecovery("restoreSave",game:game,extra:["backupId":id])}

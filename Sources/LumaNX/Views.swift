@@ -24,7 +24,7 @@ struct ContentView: View {
                     Label(store.executionBusy ? L("任务进行中") : L("本地运行"),systemImage:store.executionBusy ? "circle.dotted" : "checkmark.shield")
                     NextendoLibraryStatus(model:store.nextendo)
                     Text(L("游戏与密钥由玩家自行导入")).font(.caption).foregroundStyle(.secondary)
-                    Text("LumaNX · " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.2.7")).font(.caption2).foregroundStyle(.tertiary)
+                    AppUpdateFooter(updater:store.appUpdater)
                 }.font(.caption).padding(12).frame(maxWidth:.infinity,alignment:.leading).glassSurface(16).padding(.bottom,16)
             }.padding(.horizontal,12).navigationSplitViewColumnWidth(min:205,ideal:225,max:270)
         } detail: {
@@ -119,6 +119,12 @@ struct ContentView: View {
                                     }
                                 }
                                 Spacer()
+                                if game.offlineEngineStatus?.change == .update {
+                                    Image(systemName:"arrow.up.circle")
+                                        .foregroundStyle(.orange)
+                                        .accessibilityLabel(L("nxnative 引擎可更新"))
+                                        .help(L("nxnative 引擎可更新"))
+                                }
                                 Image(systemName:game.ready == true ? "checkmark.circle.fill" : "arrow.down.circle").foregroundStyle(game.ready == true ? .teal : .secondary)
                             }.padding(12).padding(.vertical,3).tag(game.id).listRowSeparator(.hidden)
                         }
@@ -166,6 +172,10 @@ struct GameDetail: View {
                 Label(L("有更新待准备"),systemImage:"arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.secondary)
                     .help(L("新增内容或引擎更新尚未准备；启动将使用上次成功版本。"))
             }
+            if game.offlineEngineStatus?.change == .update {
+                Label(L("nxnative 引擎可更新"),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
+                    .help(L("重新准备游戏即可使用新版 nxnative。当前版本仍可启动。"))
+            }
             if game.onlineReady==true, let newer=game.nextendoEngineUpdate {
                 Label(String(format:L("Nextendo 引擎可更新至 %@"),newer),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
                     .help(L("联机版本使用较旧的 Nextendo 引擎构建。请使用“重新检查并准备”更新。"))
@@ -203,6 +213,20 @@ struct GameDetail: View {
                         if game.ready==true {GameDetailField(title:"当前运行版本",value:displayedVersion)}
                         // The engine the online build was compiled with; builds from before engine versioning have none.
                         if game.onlineReady==true {GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil)}
+                    }
+                    if game.sourcesOnNAS == true {
+                        Label(L("源文件位于 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let engine = game.offlineEngineStatus {
+                        let fullRevisions = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
+                        GameDetailField(title:"nxnative",value:engine.revisionSummary,monospaced:engine.builtRevision != nil)
+                            .help(fullRevisions.joined(separator:" → "))
+                        if engine.change == .update, let highlight = engine.highlight {
+                            Text(highlight).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let comparison = engine.comparisonURL {
+                            Link(L("比较 nxnative 修订版本"), destination:comparison).font(.caption)
+                        }
                     }
                     if !(game.missing ?? []).isEmpty {
                         Label(L("准备条件未满足"),systemImage:"exclamationmark.triangle").font(.subheadline).foregroundStyle(.orange)
@@ -430,6 +454,9 @@ struct GameDetail: View {
                             if game.playingFromNAS == true {
                                 Label(L("直接从 NAS 游玩"),systemImage:"externaldrive.connected.to.line.below")
                                     .font(.caption).foregroundStyle(.secondary)
+                                if (game.localManagedSourceSize ?? 0)>0 {
+                                    Button {store.publishManagedSources(game)} label:{GameToolLabel(title:"将托管源文件移至 NAS",symbol:"externaldrive.badge.plus")}
+                                }
                                 Button {store.moveNASGameBackToMac(game)} label:{GameToolLabel(title:"移回此 Mac",symbol:"arrow.down.to.line")}
                                     .help(L("校验并启用本地副本，保留 NAS 副本。"))
                             } else if game.archived == true {
@@ -763,6 +790,10 @@ struct SettingsView: View {
                     }
                     Divider()
                     Toggle(L("导入后自动准备支持的游戏"),isOn:Binding(get:{store.prepareAfterImport},set:{store.prepareAfterImport=$0})).toggleStyle(.switch).controlSize(.small)
+                    Toggle(L("重新准备成功后删除旧构建"),
+                           isOn:Binding(get:{store.removeOldBuildsAfterRebuild},set:{store.removeOldBuildsAfterRebuild=$0}))
+                        .toggleStyle(.switch).controlSize(.small)
+                        .help(L("仅删除被本次重新准备替换的运行版本。若要保留旧版本以便回退，请关闭此选项。"))
                 }
             }
             NextendoPanel(model:store.nextendo)

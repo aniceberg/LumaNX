@@ -1,5 +1,4 @@
 """Publish a verified playable runtime to a mounted share."""
-from contextlib import suppress
 import hashlib
 import json
 import os
@@ -13,6 +12,7 @@ import uuid
 from core import Failure, atomic, clone, contained, read
 from recovery import game_root, inventory
 from runtime_archive import _copy, _space
+import managed_sources
 
 
 CODE_ERROR = 'The local NAS game code could not be verified. Publish the runtime again from a trusted local build.'
@@ -66,10 +66,6 @@ def verify_code(c, code, expected):
         raise Failure(CODE_ERROR) from error
     if actual != expected or not os.access(code / 'dmhost', os.X_OK):
         raise Failure(CODE_ERROR)
-
-
-def valid_identifier(identifier):
-    return isinstance(identifier, str) and re.fullmatch(r'[0-9a-f]{32}', identifier) is not None
 
 
 def local_code(c, game_id, identifier):
@@ -164,14 +160,27 @@ def publishable_slot(c, game_id):
     return local, None
 
 
-def finish_publish(c, current, source):
+def finish_publish(c, catalog, candidates, current, source):
     c.begin('Release local compiled game space', 4, 4)
+    managed_sources.remove_local_copies(c, catalog, candidates)
     if current.is_symlink():
         if current.resolve() != source:
             raise Failure('The active runtime changed. The local runtime was kept.')
         current.unlink()
     if source.is_dir():
         shutil.rmtree(source)
+    # Older local builds were kept for rollback. Without the active build they no longer
+    # share its disk blocks, so each would hold a full copy; the NAS build replaces them.
+    releases = source.parent
+    if releases.is_dir() and not releases.is_symlink():
+        for old in releases.iterdir():
+            if old.name.startswith('.') or old.is_symlink() or not old.is_dir():
+                continue  # in-progress staging folders start with a dot
+            c.check()
+            shutil.rmtree(old)
+    for link in current.parent.glob('current*'):
+        if link.is_symlink() and not link.exists():
+            link.unlink()  # rollback links that pointed at the removed builds
 
 
 def publish(c):
@@ -182,8 +191,10 @@ def publish(c):
         game = next((row for row in catalog['games'] if row['id'] == c.r.get('gameId')), None)
         if game is None: raise Failure('游戏未登记在当前游戏库中。')
         share = share_folder(c, c.r.get('archiveRoot'))
+        include_sources = c.r.get('includeManagedSources') is True
 
         c.job['archiveRoot'] = str(share)
+        c.job['includeManagedSources'] = include_sources
         atomic(c.jobpath, c.job)
         prior = game.get('nasRuntime', {})
         old_release = prior.get('localRelease')
@@ -197,15 +208,17 @@ def publish(c):
             if (not prior_current.exists() and not prior_current.is_symlink()) or prior_current.resolve() == pending:
                 remote, data, manifest = authenticated_runtime(prior)
                 prepare_local_code(c, game['id'], prior, remote, data, manifest)
+                candidates = move_sources(c, game, share) if include_sources else {}
                 c.check()
                 c.save_catalog(catalog)
-                finish_publish(c, prior_current, pending)
+                finish_publish(c, catalog, candidates, prior_current, pending)
                 return {'path': str(remote), 'savesKeptLocal': True}
         current = local / 'current'
         if not current.is_symlink() or not current.exists():
             raise Failure('Prepare a local runtime before publishing it to the NAS.')
         source = contained(local / 'releases', current.resolve(strict=True))
         validate_runtime(source)
+        candidates = move_sources(c, game, share) if include_sources else {}
         identifier = uuid.uuid4().hex
         destination = share / game['id']
         if destination.is_symlink():
@@ -229,42 +242,48 @@ def publish(c):
         if published_code != code_inventory(expected, slot is not None):
             raise Failure(CODE_ERROR)
         _space(destination, expected)
-        entry.update({key: manifest[key] for key in ('internalVersion', 'retailVersion', 'retailVersionSource',
-                                                     'nextendoEngineVersion') if key in manifest})
+        with tempfile.TemporaryDirectory(prefix='.publishing-', dir=destination) as scratch:
+            staging = Path(scratch) / 'runtime'
+            c.begin('Copy playable runtime to NAS', 2, 4)
+            _copy(c, source, staging, expected)
+            c.begin('Verify playable NAS runtime', 3, 4)
+            size = sum(item['size'] for item in expected['files'].values())
+            if (inventory(c, staging, inventory_progress(c, expected)) != expected
+                    or inventory(c, source, inventory_progress(c, expected, offset=size)) != expected):
+                raise Failure('Runtime verification failed. The local runtime was kept.')
+            install_code(c, code, source, published_code)
+            staging.rename(remote)
+
+        entry.update({key: manifest[key] for key in ('internalVersion', 'retailVersion', 'retailVersionSource', 'nextendoEngineVersion', 'engine', 'offlineEngine') if key in manifest})
         if slot:
             entry['slot'] = slot
-        previous = prior.get('id')
         game['nasRuntime'] = entry
-        installed_code = published_remote = False
-        try:
-            with tempfile.TemporaryDirectory(prefix='.publishing-', dir=destination) as scratch:
-                staging = Path(scratch) / 'runtime'
-                c.begin('Copy playable runtime to NAS', 2, 4)
-                _copy(c, source, staging, expected)
-                c.begin('Verify playable NAS runtime', 3, 4)
-                size = sum(item['size'] for item in expected['files'].values())
-                if (inventory(c, staging, inventory_progress(c, expected)) != expected
-                        or inventory(c, source, inventory_progress(c, expected, offset=size)) != expected):
-                    raise Failure('Runtime verification failed. The local runtime was kept.')
-                install_code(c, code, source, published_code)
-                installed_code = True
-                staging.rename(remote)
-                published_remote = True
-            c.check()
-            c.save_catalog(catalog)
-        except Exception:
-            if installed_code:
-                shutil.rmtree(code, ignore_errors=True)
-            if published_remote:
-                shutil.rmtree(remote, ignore_errors=True)
-            raise
-
-        if valid_identifier(previous) and previous != identifier:
-            # NAS archives are user data. Only retire the superseded local cache.
-            with suppress(Failure, OSError):
-                shutil.rmtree(local_code(c, game['id'], previous))
-        finish_publish(c, current, source)
+        c.check()
+        c.save_catalog(catalog)
+        finish_publish(c, catalog, candidates, current, source)
         return {'path': str(remote), 'savesKeptLocal': True}
+
+
+def move_sources(c, game, share):
+    c.begin('Copy and verify managed sources on the NAS')
+    return managed_sources.publish(c, game, share)
+
+
+def publish_sources(c):
+    with c.lock('execution'), c.lock():
+        catalog = c.catalog()
+        game = next((row for row in catalog['games'] if row['id'] == c.r.get('gameId')), None)
+        if not game or not game.get('nasRuntime'):
+            raise Failure('Move the playable runtime to the NAS first.')
+        remote, _, manifest = authenticated_runtime(game['nasRuntime'])
+        if manifest.get('gameId') != game['id']:
+            raise Failure('The playable NAS runtime belongs to another game.')
+        share = share_folder(c, str(remote.parent.parent))
+        candidates = move_sources(c, game, share)
+        c.check()
+        c.save_catalog(catalog)
+        managed_sources.remove_local_copies(c, catalog, candidates)
+        return {'path': str(share/'managed-sources'/game['id'])}
 
 
 def launch_paths(c, game, current):
@@ -287,7 +306,7 @@ def prepare_local_code(c, game_id, entry, remote, data, manifest):
     if manifest.get('gameId') != game_id:
         raise Failure('The playable NAS runtime belongs to another game.')
     identifier = entry.get('id')
-    if not valid_identifier(identifier):
+    if not isinstance(identifier, str) or not re.fullmatch(r'[0-9a-f]{32}', identifier):
         raise Failure(CODE_ERROR)
     local = slot_root(c, game_id, entry)
     code = local_code(c, game_id, identifier)

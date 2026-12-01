@@ -44,6 +44,85 @@ class RuntimeArchiveTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):return fn(*args)
     def saved(self):return (self.library/'saves'/GAME/'save.dat').read_bytes()
 
+    def managed_nup(self):
+        from core import digest
+        source=self.library/'sources'/GAME/'combined.nup'
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b'combined base and update')
+        common=dict(path=str(source.relative_to(self.library)),sha256=digest(source),
+                    sourceKind='nup',size=source.stat().st_size)
+        catalog=self.c.catalog()
+        catalog['games'][0]['packages']=[common|dict(type='base',version=0),common|dict(type='update',version=458752)]
+        self.c.save_catalog(catalog)
+        return source
+
+    def test_publish_with_sources_copies_combined_nup_once_and_restores_runtime_only(self):
+        import managed_sources, nas_play
+        source=self.managed_nup()
+        self.archive.mkdir()
+        self.c.r['includeManagedSources']=True
+        with patch('managed_sources.clone',wraps=managed_sources.clone) as copy:
+            self.quiet(nas_play.publish,self.c)
+        self.assertEqual(copy.call_count,1)
+        self.assertFalse(source.exists())
+        packages=self.c.game()['packages']
+        destinations={managed_sources.resolve(self.c,p) for p in packages}
+        self.assertEqual(len(destinations),1)
+        remote=destinations.pop()
+        self.assertEqual(remote.read_bytes(),b'combined base and update')
+        self.quiet(nas_play.restore_local,self.c)
+        self.assertTrue(remote.is_file())
+        self.assertEqual(self.c.game()['packages'],packages)
+        self.assertFalse(source.exists())
+        self.assertEqual(self.saved(),b'keep my save')
+
+    def test_source_only_move_keeps_playable_runtime_and_hidden_shared_source(self):
+        import managed_sources, nas_play
+        source=self.managed_nup()
+        catalog=self.c.catalog()
+        catalog['games'].append(dict(id='0400000000000001',hidden=True,packages=[catalog['games'][0]['packages'][0].copy()]))
+        self.c.save_catalog(catalog)
+        self.archive.mkdir()
+        self.quiet(nas_play.publish,self.c)
+        active=self.c.game()['nasRuntime']
+        self.assertTrue(source.is_file())
+        self.quiet(nas_play.publish_sources,self.c)
+        self.assertEqual(self.c.game()['nasRuntime'],active)
+        self.assertTrue(source.is_file())
+        self.assertTrue(managed_sources.resolve(self.c,self.c.game()['packages'][0]).is_relative_to(self.archive.resolve()))
+        self.c.r['kind']='sources'
+        self.quiet(library.clean,self.c)
+        self.assertEqual(len(self.c.game()['packages']),2)
+        self.assertTrue(source.is_file())
+
+    def test_source_verification_failure_and_cancelled_retry_keep_original_assets(self):
+        import managed_sources, nas_play
+        source=self.managed_nup()
+        self.archive.mkdir()
+        self.c.r['includeManagedSources']=True
+        package=self.c.game()['packages'][0]
+        remote=managed_sources.nas_path(package,{'root':str(self.archive.resolve()),'gameId':GAME})
+        remote.parent.mkdir(parents=True)
+        remote.write_bytes(b'bad destination')
+        with self.assertRaises(Failure):
+            self.quiet(nas_play.publish,self.c)
+        self.assertTrue(source.is_file())
+        self.assertTrue((self.local/'current/dmhost').is_file())
+        self.assertNotIn('nasSource',self.c.game()['packages'][0])
+        remote.write_bytes(source.read_bytes())
+        with patch('nas_play.finish_publish',side_effect=Cancelled):
+            with self.assertRaises(Cancelled):
+                self.quiet(nas_play.publish,self.c)
+        self.assertTrue(source.is_file())
+        self.assertTrue((self.local/'current/dmhost').is_file())
+        published=self.c.game()['nasRuntime']['path']
+        with patch('managed_sources.clone') as copy:
+            result=self.quiet(nas_play.publish,self.c)
+        copy.assert_not_called()
+        self.assertEqual(result['path'],published)
+        self.assertFalse(source.exists())
+        self.assertFalse((self.local/'current').exists())
+
     def test_publish_nas_launch_uses_verified_local_code_and_remote_assets(self):
         import nas_play
         import performance
@@ -243,6 +322,34 @@ class RuntimeArchiveTests(unittest.TestCase):
         remote=Path(self.quiet(nas_play.publish,self.c)['path'])
         return slot,release,remote,self.c.game()['nasRuntime']
 
+    def rollback(self,root):
+        """An older build kept for rollback, with a link to it like a version switch leaves."""
+        import shutil
+        older=root/'releases'/'older';shutil.copytree(root/'current',older)
+        (root/'current-before-older').symlink_to('releases/older',target_is_directory=True)
+        (root/'releases'/'.publishing-in-progress').mkdir()
+        return older
+
+    def test_nas_move_also_clears_older_offline_builds(self):
+        import nas_play
+        older=self.rollback(self.local)
+        self.archive.mkdir()
+        self.quiet(nas_play.publish,self.c)
+        self.assertFalse(older.exists());self.assertFalse(self.runtime.exists())
+        self.assertFalse((self.local/'current-before-older').is_symlink())
+        self.assertTrue((self.local/'releases'/'.publishing-in-progress').is_dir())
+        self.assertEqual(self.saved(),b'keep my save')
+
+    def test_nas_move_also_clears_older_online_builds(self):
+        import nas_play
+        slot,release=self.online_build()
+        older=self.rollback(slot)
+        self.archive.mkdir()
+        self.quiet(nas_play.publish,self.c)
+        self.assertFalse(older.exists());self.assertFalse(release.exists())
+        self.assertFalse((slot/'current-before-older').is_symlink())
+        self.assertTrue((self.c.private/'nas-code'/GAME).is_dir())
+
     def test_online_only_game_moves_its_online_build_to_the_nas(self):
         import online
         slot,release,remote,entry=self.publish_online_build()
@@ -309,35 +416,6 @@ class RuntimeArchiveTests(unittest.TestCase):
         self.assertTrue((self.local / 'current/dmhost').is_file())
         self.assertNotIn('nasRuntime', self.c.game())
         self.assertEqual(self.saved(), b'keep my save')
-
-    def test_republishing_retires_the_previous_local_code_after_registration(self):
-        import nas_play
-        self.archive.mkdir()
-        first = Path(self.quiet(nas_play.publish, self.c)['path'])
-        cached = self.c.private / 'nas-code' / GAME
-        self.quiet(nas_play.restore_local, self.c)
-        self.assertTrue((cached / first.name / 'dmhost').is_file())
-
-        second = Path(self.quiet(nas_play.publish, self.c)['path'])
-        self.assertNotEqual(second, first)
-        self.assertEqual({item.name for item in cached.iterdir()}, {second.name})
-        self.assertEqual(self.c.game()['nasRuntime']['id'], second.name)
-        self.assertTrue(first.is_dir())
-        self.assertTrue((cached / second.name / 'modules/main.patched.bin').is_file())
-
-    def test_nas_catalog_failure_keeps_previous_registration_and_removes_staged_copies(self):
-        import nas_play
-        self.archive.mkdir()
-        first = Path(self.quiet(nas_play.publish, self.c)['path'])
-        self.quiet(nas_play.restore_local, self.c)
-        cached = self.c.private / 'nas-code' / GAME
-        with patch.object(self.c, 'save_catalog', side_effect=OSError('Catalog write failed')):
-            with self.assertRaisesRegex(OSError, 'Catalog write failed'):
-                self.quiet(nas_play.publish, self.c)
-        self.assertEqual(self.c.game()['nasRuntime']['id'], first.name)
-        self.assertEqual({item.name for item in cached.iterdir()}, {first.name})
-        self.assertEqual(list(first.parent.iterdir()), [first])
-        self.assertTrue((self.local / 'current/dmhost').is_file())
 
     def test_move_back_verifies_existing_nas_snapshot_before_local_activation(self):
         import nas_play

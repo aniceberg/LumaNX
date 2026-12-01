@@ -580,6 +580,70 @@
     "en": "Runs locally"
   },
   {
+    "source": "更新到 %@",
+    "en": "Update to %@"
+  },
+  {
+    "source": "安装 %@？",
+    "en": "Install %@?"
+  },
+  {
+    "source": "发现更新：%@",
+    "en": "Update available: %@"
+  },
+  {
+    "source": "此版本没有发布说明。",
+    "en": "This release has no changelog."
+  },
+  {
+    "source": "请等待当前任务结束后再安装更新。",
+    "en": "Wait for active tasks to finish before installing."
+  },
+  {
+    "source": "正在下载更新…",
+    "en": "Downloading update…"
+  },
+  {
+    "source": "正在安装更新…",
+    "en": "Installing update…"
+  },
+  {
+    "source": "仅下载",
+    "en": "Download Only"
+  },
+  {
+    "source": "安装并重新启动",
+    "en": "Install and Restart"
+  },
+  {
+    "source": "下载并安装",
+    "en": "Download and Install"
+  },
+  {
+    "source": "无法验证此版本的发布信息。",
+    "en": "This release could not be verified."
+  },
+  {
+    "source": "下载文件未通过校验。请重新下载更新。",
+    "en": "The download failed verification. Download the update again."
+  },
+  {
+    "source": "下载的应用未通过版本或签名校验。",
+    "en": "The downloaded app failed version or signature verification."
+  },
+  {
+    "source": "无法连接 LumaNX 发布服务。请稍后重试。",
+    "en": "Could not reach LumaNX releases. Try again later."
+  },
+  {
+    "source": "无法替换 LumaNX。请检查应用所在文件夹的写入权限。",
+    "en": "Could not replace LumaNX. Check that the application folder is writable."
+  },
+  {
+    "source": "无法完成更新，请稍后重试。",
+    "en": "Could not finish the update. Try again later."
+  },
+  {
     "source": "游戏与密钥由玩家自行导入",
     "en": "Import your own games and keys"
   },
@@ -898,6 +962,22 @@
   {
     "source": "先准备环境，再选择游戏库、导入密钥和游戏。密钥通常只需导入一次，可供多款游戏共用；仅保存在本机私有目录，不随诊断包导出。",
     "en": "Set up the environment, choose a library, then import keys and games. Usually one key import serves multiple games. Keys stay in private local storage and are excluded from diagnostics."
+  },
+  {
+    "source": "重新准备成功后删除旧构建",
+    "en": "Remove old builds after a successful rebuild"
+  },
+  {
+    "source": "仅删除被本次重新准备替换的运行版本。若要保留旧版本以便回退，请关闭此选项。",
+    "en": "Remove older local builds from the slot just rebuilt. Turn this off to keep versions for rollback."
+  },
+  {
+    "source": "新版本已安装，但未能清理所有旧构建。",
+    "en": "The new build is installed. Some older builds could not be removed."
+  },
+  {
+    "source": "检查游戏库的访问权限后，可在下次重新准备时清理。",
+    "en": "Check access to the game library. Cleanup can run on the next rebuild."
   },
   {
     "source": "导入后自动准备支持的游戏",
@@ -3980,6 +4060,30 @@
     "en": "Choose a folder on the NAS"
   },
   {
+    "source": "校验后移除本地运行文件。游戏直接从 NAS 加载资源。存档、启动程序副本和构建缓存保留在 Mac。",
+    "en": "After verification, the game reads its assets from the NAS. Saves, a small launch executable, and build caches stay on your Mac."
+  },
+  {
+    "source": "包括托管源文件（%@）",
+    "en": "Include managed source files (%@)"
+  },
+  {
+    "source": "将托管源文件移至 NAS",
+    "en": "Move managed sources to NAS"
+  },
+  {
+    "source": "未来的构建将在 Mac 上运行，并从此游戏已登记的 NAS 目录读取源文件。",
+    "en": "Future builds run on this Mac and read source files from the game's registered NAS location."
+  },
+  {
+    "source": "托管源文件已移至 NAS。",
+    "en": "Managed source files moved to the NAS."
+  },
+  {
+    "source": "源文件位于 NAS",
+    "en": "Sources on NAS"
+  },
+  {
     "source": "游戏已移至 NAS，可直接启动。",
     "en": "Game moved to the NAS and ready to launch."
   },
@@ -4312,6 +4416,18 @@
     "en": "Quit the running game or wait for the current task to finish before preparing the online engine."
   },
   {
+    "source": "读取",
+    "en": "Read"
+  },
+  {
+    "source": "写入",
+    "en": "Write"
+  },
+  {
+    "source": "传输",
+    "en": "Transfer"
+  },
+  {
     "source": "Nextendo 根证书校验失败，请重新安装 LumaNX。",
     "en": "Nextendo's root certificates failed verification. Reinstall LumaNX."
   },
@@ -4398,6 +4514,18 @@
   {
     "source": "Nextendo 引擎",
     "en": "Nextendo engine"
+  },
+  {
+    "source": "nxnative 引擎可更新",
+    "en": "nxnative update available"
+  },
+  {
+    "source": "重新准备游戏即可使用新版 nxnative。当前版本仍可启动。",
+    "en": "Prepare the game again to use the newer nxnative. You can still launch the current build."
+  },
+  {
+    "source": "比较 nxnative 修订版本",
+    "en": "Compare nxnative revisions"
   },
   {
     "source": "未记录",
