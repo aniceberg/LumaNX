@@ -197,8 +197,12 @@ class IncrementalBuildTests(unittest.TestCase):
         self.assertEqual(delta,['host']);self.assertEqual(self.work,workspace)
         self.assertEqual(self.compiler_invocations,1)
         self.assertNotEqual(first['path'],str((self.c.library/'games'/TITLE/'current').resolve()))
-        self.assertTrue((Path(first['path'])/'romfs/marker').is_file())
-        self.assertTrue((Path(first['path'])/'romfs/empty').is_dir())
+        # Build 44 retires superseded runtimes after a successful replacement.
+        # Resource preservation applies to the active replacement, not a retired path.
+        self.assertFalse(Path(first['path']).exists())
+        current = self.c.library/'games'/TITLE/'current'
+        self.assertTrue((current/'romfs/marker').is_file())
+        self.assertTrue((current/'romfs/empty').is_dir())
         self.assertEqual(self.delta(lambda:None),[])
 
     def test_capture_helper_never_reads_rejected_paths(self):
