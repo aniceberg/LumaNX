@@ -7,7 +7,7 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
 {
     static class Optimizer
     {
-        public static void RunPass(TransformContext context, bool hasGlobalWrite)
+        public static void RunPass(TransformContext context)
         {
             for (int blkIndex = 0; blkIndex < context.Blocks.Length; blkIndex++)
             {
@@ -41,7 +41,7 @@ namespace Ryujinx.Graphics.Shader.Translation.Optimizations
                 BindlessLocalMemory.RunPass(context.Blocks);
             }
 
-            GlobalToStorage.RunPass(context.Hfm, context.Blocks, context.ResourceManager, context.GpuAccessor, context.TargetLanguage, context.Ampere, hasGlobalWrite);
+            GlobalToStorage.RunPass(context.Hfm, context.Blocks, context.ResourceManager, context.GpuAccessor, context.TargetLanguage, context.Ampere);
 
             bool hostSupportsShaderFloat64 = context.GpuAccessor.QueryHostSupportsShaderFloat64();
 

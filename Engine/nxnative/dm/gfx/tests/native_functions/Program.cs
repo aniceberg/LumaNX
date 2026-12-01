@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Ryujinx.Graphics.Shader;
 using Ryujinx.Graphics.Shader.CodeGen;
 using Ryujinx.Graphics.Shader.CodeGen.Spirv;
@@ -110,18 +109,16 @@ static class Program
         for (int i = 0; i < code.Count; i++) functions.Add(null);
         HelperFunctionManager helpers = new(functions, ShaderStage.Compute);
         FeatureFlags features = FeatureFlags.LocalMemory;
-        ControlFlowGraph[] cfgs = code.Select(ControlFlowGraph.Create).ToArray();
-        bool hasGlobalWrite = GlobalToStorage.HasGlobalWrites(cfgs);
-        for (int i = 0; i < cfgs.Length; i++)
+        for (int i = 0; i < code.Count; i++)
         {
-            ControlFlowGraph cfg = cfgs[i];
+            ControlFlowGraph cfg = ControlFlowGraph.Create(code[i]);
             if (i != 0) NativeFunctionState.ValidateExits(cfg);
             Dominance.FindDominators(cfg);
             Dominance.FindDominanceFrontiers(cfg.Blocks);
             Ssa.Rename(cfg.Blocks);
             TransformContext context = new(helpers, cfg.Blocks, definitions, resources, accessor,
                 TargetApi.Vulkan, TargetLanguage.Spirv, ShaderStage.Compute, true, ref features);
-            Optimizer.RunPass(context, hasGlobalWrite);
+            Optimizer.RunPass(context);
             TransformPasses.RunPass(context);
             functions[i] = new(cfg.Blocks, $"function{i}", false, 0, 0);
         }

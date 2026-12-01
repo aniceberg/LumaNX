@@ -146,7 +146,7 @@ enum SaveCheck {
 struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     let done: (Bool) -> Void
-    let fit: (LauncherWindowLayout.FormHeight) -> Void
+    let fit: (CGFloat) -> Void
     @AppStorage("window.show") private var show = true
     @AppStorage("window.advanced") private var advanced = false
     @State private var checking = false
@@ -197,11 +197,10 @@ struct LauncherView: View {
                 }
             }
             .formStyle(.grouped)
-            .onScrollGeometryChange(for: LauncherWindowLayout.FormHeight.self) {
-                let content = $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
-                return LauncherWindowLayout.FormHeight(content: content, extra: content - $0.containerSize.height)
-            } action: { _, form in
-                fit(form)
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height
+            } action: { _, extraHeight in
+                fit(extraHeight)
             }
             HStack {
                 Toggle("Show this window at launch", isOn: $show).toggleStyle(.checkbox)
@@ -426,12 +425,10 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
     }
     func windowWillClose(_ n: Notification) { finish(false) }
 
-    private var fittedContent: CGFloat?
-    func fit(_ form: LauncherWindowLayout.FormHeight) {
+    func fit(_ extraHeight: CGFloat) {
         guard let w = window, let screen = w.screen else { return }
-        if let frame = LauncherWindowLayout.fittedIfContentChanged(w.frame, form: form, lastContent: &fittedContent, visible: screen.visibleFrame) {
-            w.setFrame(frame, display: true)
-        }
+        let frame = LauncherWindowLayout.fitted(w.frame, extraHeight: extraHeight, visible: screen.visibleFrame)
+        if abs(frame.height - w.frame.height) > 0.5 { w.setFrame(frame, display: true) }
     }
 
     func finish(_ play: Bool) {
@@ -447,25 +444,10 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
 }
 
 enum LauncherWindowLayout {
-    struct FormHeight: Equatable {
-        let content: CGFloat
-        let extra: CGFloat
-    }
-
     static func fitted(_ frame: NSRect, extraHeight: CGFloat, visible: NSRect) -> NSRect {
         let top = min(frame.maxY, visible.maxY)
         let height = min(frame.height + extraHeight, top - visible.minY)
         return NSRect(x: frame.minX, y: top - height, width: frame.width, height: height)
-    }
-
-    // The window follows the Form's height: fitted once, then only when the Form's own content height changes (a section expanded, a row shown).
-    // A resize from outside (the player, macOS tiling, or a tiling window manager such as AeroSpace or yabai) changes only the container height and is left alone:
-    // fitting to it again undid it each time, the two resizing the window back and forth on every frame, and a click often landed on a moving control and was lost.
-    static func fittedIfContentChanged(_ frame: NSRect, form: FormHeight, lastContent: inout CGFloat?, visible: NSRect) -> NSRect? {
-        if let last = lastContent, abs(form.content - last) < 0.5 { return nil }
-        lastContent = form.content
-        let next = fitted(frame, extraHeight: form.extra, visible: visible)
-        return abs(next.height - frame.height) > 0.5 ? next : nil
     }
 }
 

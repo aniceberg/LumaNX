@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Import a pinned public nxnative tree and reapply LumaNX patches."""
+"""Import a pinned public nxnative tree and reapply controller and SDK compatibility patches."""
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -205,16 +204,6 @@ def patch_metalfx_compatibility(root):
     path.write_text(text)
 
 
-def patch_asset_compression(root):
-    patch = ROOT/'scripts/patches/asset_compression.patch'
-    # Apply against the staged tree, even when it is nested inside LumaNX.
-    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(root.parent))
-    result = subprocess.run(['git', 'apply', str(patch)], cwd=root, env=env,
-                            capture_output=True, text=True)
-    if result.returncode:
-        raise RuntimeError('Upstream asset compression interface changed: '+result.stderr.strip())
-
-
 def sync(checkout, target):
     checkout, target = Path(checkout).resolve(), Path(target).resolve()
     sha = subprocess.check_output(['git', '-C', checkout, 'rev-parse', 'HEAD'], text=True).strip()
@@ -240,7 +229,6 @@ def sync(checkout, target):
         patch_controller(stage)
         patch_sdk_compatibility(stage)
         patch_ci_compatibility(stage)
-        patch_asset_compression(stage)
         record = dict(schema=1, repository=UPSTREAM, revision=sha,
                       controllerPatch=hashlib.sha256((ROOT/'scripts/patches/controller_native.h').read_bytes()).hexdigest(), files=inventory(stage))
         (stage/'manifest.json').write_text(json.dumps(record, indent=2, sort_keys=True)+'\n')
