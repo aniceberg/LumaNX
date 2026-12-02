@@ -39,7 +39,11 @@ def checkpoints(path):
 
 def pipeline_version(target='macos'):
     names=('incremental.py','build.py','core.py','derived.py','dump.py','nup.py','runtime_payload.py','compressed_assets.py','asset_storage.py')+(('ipa.py',) if target=='ios' else ())
-    return hash_value({name:digest(WORKER/name) for name in names})
+    fingerprint=hash_value({name:digest(WORKER/name) for name in names})
+    compatibility=cache_object(WORKER/'maintenance_recipe_compatibility.json').get('pipelines',{}).get(target,{})
+    if fingerprint==compatibility.get('maintenance') and isinstance(compatibility.get('producer'),str):
+        return compatibility['producer']
+    return fingerprint
 
 
 def runtime_inventory(c, root):
@@ -98,6 +102,11 @@ def worker_recipe(kind):
     }
     recipe=dict(common=common,coordinator=hash_value(coordinator),functions={name:python_recipe(WORKER/name,functions)
         for name,functions in entries.get(kind,{}).items()})
+    # Preserve build-45 checkpoints only for the exact reviewed maintenance
+    # transition. Any further producer edit changes this complete recipe.
+    maintenance=cache_object(WORKER/'maintenance_recipe_compatibility.json').get(f'{sys.version_info.major}.{sys.version_info.minor}',{}).get(kind,{})
+    if recipe==maintenance.get('maintenance') and isinstance(maintenance.get('producer'),dict):
+        return maintenance['producer']
     # This signed, exact-recipe mapping covers the reviewed telemetry-only
     # update. No game inputs, commands or output formats changed. Any further
     # producer edit changes the recipe and therefore cannot use this mapping.

@@ -1,6 +1,7 @@
 """Managed save snapshots and validated runtime switching, serialized with gameplay."""
 from __future__ import annotations
 import ctypes
+from functools import wraps
 import json
 import math
 import os
@@ -13,7 +14,7 @@ import tempfile
 import time
 import uuid
 
-from core import Failure, atomic, clone, contained, digest, read
+from core import Cancelled, Failure, atomic, clone, contained, digest, read
 
 
 def game_root(c, category, game_id):
@@ -223,3 +224,29 @@ def activate(c):
             os.replace(link,root/'current')
         finally: link.unlink(missing_ok=True)
         return {'releaseId':identifier,'safetyBackupId':safety['id'] if safety else None}
+
+
+def after_build(producer):
+    """Retire old runtimes after installation, outside expensive stage recipes."""
+    @wraps(producer)
+    def wrapped(c, target='macos'):
+        root = c.library/'games'/c.r.get('gameId', '')
+        previous = {(slot/'current').resolve() for slot in (root,root/'nextendo',root/'nextendo-shared')
+                    if (slot/'current').exists()}
+        result = producer(c, target)
+        installed = result.get('path')
+        if (target != 'macos' or c.r.get('removeOldBuildsAfterRebuild', True) is not True
+                or not installed or Path(installed) in previous
+                or any(d.get('code') == 'shader_partial' for d in c.job.get('diagnostics', []))):
+            return result
+        try:
+            with c.lock('execution'):
+                result = dict(result, oldBuildsRemoved=prune_old_releases(c,c.r['gameId'],Path(installed)))
+        except Cancelled:
+            pass  # The validated replacement is already installed.
+        except (Failure,OSError) as error:
+            from diagnostics import make
+            c.report(make(c, 'old_build_cleanup_failed', '新版本已安装，但未能清理所有旧构建。',
+                          '检查游戏库的访问权限后，可在下次重新准备时清理。', detail=error, severity='warning'))
+        return result
+    return wrapped

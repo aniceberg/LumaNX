@@ -2,7 +2,7 @@
   "name": "LumaNX",
   "displayName": "璃游 LumaNX",
   "version": "0.4.7",
-  "build": "45",
+  "build": "46",
   "executable": "LumaNX",
   "bundleIdentifier": "org.nsmac.launcher",
   "minimumSystemVersion": "26.0",

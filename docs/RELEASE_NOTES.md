@@ -1,3 +1,10 @@
+## Local build 46 (2026-12-01)
+
+- Make NAS publication transactional: failures retain the previous registration and active runtime, and successful republication retires the superseded local-code cache. Unrelated rollback runtime releases are preserved.
+- Run old-runtime retention after verified installation, outside producer recipes. Cached preparation, partial results, failed/cancelled builds and IPA exports do not trigger retirement.
+- Preserve the exact build-45 worker recipes for this maintenance-only transition. Real producer, toolchain or game-input changes still invalidate their dependent stages.
+- Retain build 45's updater, storage reporting, compact-cache implementation, bundled engine and dependency pins.
+
 # LumaNX 0.4.7
 
 ## Changes

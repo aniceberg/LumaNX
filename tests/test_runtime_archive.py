@@ -330,24 +330,24 @@ class RuntimeArchiveTests(unittest.TestCase):
         (root/'releases'/'.publishing-in-progress').mkdir()
         return older
 
-    def test_nas_move_also_clears_older_offline_builds(self):
+    def test_nas_move_preserves_older_offline_builds(self):
         import nas_play
         older=self.rollback(self.local)
         self.archive.mkdir()
         self.quiet(nas_play.publish,self.c)
-        self.assertFalse(older.exists());self.assertFalse(self.runtime.exists())
-        self.assertFalse((self.local/'current-before-older').is_symlink())
+        self.assertTrue(older.exists());self.assertFalse(self.runtime.exists())
+        self.assertTrue((self.local/'current-before-older').is_symlink())
         self.assertTrue((self.local/'releases'/'.publishing-in-progress').is_dir())
         self.assertEqual(self.saved(),b'keep my save')
 
-    def test_nas_move_also_clears_older_online_builds(self):
+    def test_nas_move_preserves_older_online_builds(self):
         import nas_play
         slot,release=self.online_build()
         older=self.rollback(slot)
         self.archive.mkdir()
         self.quiet(nas_play.publish,self.c)
-        self.assertFalse(older.exists());self.assertFalse(release.exists())
-        self.assertFalse((slot/'current-before-older').is_symlink())
+        self.assertTrue(older.exists());self.assertFalse(release.exists())
+        self.assertTrue((slot/'current-before-older').is_symlink())
         self.assertTrue((self.c.private/'nas-code'/GAME).is_dir())
 
     def test_online_only_game_moves_its_online_build_to_the_nas(self):
@@ -416,6 +416,35 @@ class RuntimeArchiveTests(unittest.TestCase):
         self.assertTrue((self.local / 'current/dmhost').is_file())
         self.assertNotIn('nasRuntime', self.c.game())
         self.assertEqual(self.saved(), b'keep my save')
+
+    def test_republishing_retires_the_previous_local_code_after_registration(self):
+        import nas_play
+        self.archive.mkdir()
+        first = Path(self.quiet(nas_play.publish, self.c)['path'])
+        cached = self.c.private / 'nas-code' / GAME
+        self.quiet(nas_play.restore_local, self.c)
+        self.assertTrue((cached / first.name / 'dmhost').is_file())
+
+        second = Path(self.quiet(nas_play.publish, self.c)['path'])
+        self.assertNotEqual(second, first)
+        self.assertEqual({item.name for item in cached.iterdir()}, {second.name})
+        self.assertEqual(self.c.game()['nasRuntime']['id'], second.name)
+        self.assertTrue(first.is_dir())
+        self.assertTrue((cached / second.name / 'modules/main.patched.bin').is_file())
+
+    def test_nas_catalog_failure_keeps_previous_registration_and_removes_staged_copies(self):
+        import nas_play
+        self.archive.mkdir()
+        first = Path(self.quiet(nas_play.publish, self.c)['path'])
+        self.quiet(nas_play.restore_local, self.c)
+        cached = self.c.private / 'nas-code' / GAME
+        with patch.object(self.c, 'save_catalog', side_effect=OSError('Catalog write failed')):
+            with self.assertRaisesRegex(OSError, 'Catalog write failed'):
+                self.quiet(nas_play.publish, self.c)
+        self.assertEqual(self.c.game()['nasRuntime']['id'], first.name)
+        self.assertEqual({item.name for item in cached.iterdir()}, {first.name})
+        self.assertEqual(list(first.parent.iterdir()), [first])
+        self.assertTrue((self.local / 'current/dmhost').is_file())
 
     def test_move_back_verifies_existing_nas_snapshot_before_local_activation(self):
         import nas_play
