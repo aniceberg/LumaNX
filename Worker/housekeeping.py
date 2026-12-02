@@ -151,6 +151,55 @@ def engine_copies(c, game_id, dry_run=False, doomed=()):
     return items
 
 
+def current_engines(c):
+    """Fingerprints this worker would use now (bundled and online)."""
+    import contextlib
+    from engine import inspect_source
+    found = set()
+    if c.engine is not None:
+        with contextlib.suppress(Exception): found.add(inspect_source(c)['fingerprint'])
+    if c.r.get('onlineEngineDir'):
+        with contextlib.suppress(Exception):
+            from online import select_engine
+            saved = c.engine
+            try:
+                c.engine = select_engine(dict(c.r, network='nextendo')); found.add(inspect_source(c)['fingerprint'])
+            finally: c.engine = saved
+    return found
+
+
+def referenced_engines(c):
+    """Fingerprints build workspaces were last refreshed from. Another LumaNX
+    version (whose worker hashes differently) may still use these."""
+    found = set(); cache = c.library / 'cache'
+    if cache.is_dir():
+        for pattern in ('*/*/engine/.source-ready', '*/*/*/engine/.source-ready'):
+            for marker in cache.glob(pattern):
+                with suppress(OSError): found.add(marker.read_text().strip())
+    return found
+
+
+def prune_engines(c, dry_run=False):
+    """Remove prepared engine snapshots nothing uses; keep the newest other one.
+
+    The snapshot name hashes this worker's own engine code, so an app of another
+    version names its snapshots differently: keep every snapshot a workspace
+    references as well as the current ones. Callers hold the exclusive toolchain
+    lock (or only list, with dry_run), so no build reads a snapshot being removed."""
+    engines = c.private / 'engines'
+    if not engines.is_dir() or engines.is_symlink(): return []
+    keep = current_engines(c) | referenced_engines(c)
+    ready = sorted((p for p in engines.iterdir() if p.is_dir() and not p.is_symlink() and (p / 'ready.json').is_file()),
+                   key=lambda p: (p / 'ready.json').stat().st_mtime_ns, reverse=True)
+    keep |= {p.name for p in [p for p in ready if p.name not in keep][:1]}
+    items = []
+    for path in sorted(engines.iterdir()):
+        if path.is_symlink() or not path.is_dir() or path.name in keep: continue
+        if not (re.fullmatch(r'(bundled|external)-[a-f0-9]{64}', path.name) or path.name.startswith(('.partial-', '.previous-'))): continue
+        remove(path, items, 'engine', dry_run)
+    return items
+
+
 def requests(c, dry_run=False):
     folder = c.private / 'requests'; items = []; now = time.time()
     if folder.is_dir() and not folder.is_symlink():
@@ -203,12 +252,12 @@ def report(c):
 
 
 def cleanup_items(c, dry_run):
-    import compact_cache, engine
+    import compact_cache
     items = []
     # A dry run only reads, so the Storage panel works while a game runs or builds.
     with (nullcontext() if dry_run else c.lock('execution')):
         catalog = c.catalog()
-        doomed = {Path(item['path']).name for item in engine.prune(c, dry_run=True)}
+        doomed = {Path(item['path']).name for item in prune_engines(c, dry_run=True)}
         for game in catalog.get('games', []):
             if not re.fullmatch('[0-9A-Fa-f]{16}', game.get('id', '')): continue
             c.begin(('Measure ' if dry_run else 'Clean up ') + game.get('name', game['id']))
@@ -221,11 +270,11 @@ def cleanup_items(c, dry_run):
                 catalog = c.catalog()
                 if stale_publish_records(c, catalog): c.save_catalog(catalog)
         items += logs(c, dry_run) + jobs(c, dry_run) + requests(c, dry_run)
-        if dry_run: items += engine.prune(c, dry_run=True)
+        if dry_run: items += prune_engines(c, dry_run=True)
         else:
             # Engines are only removed while no game runs and no build uses the toolchain.
             try:
-                with c.toolchain_lock(exclusive=True): items += engine.prune(c)
+                with c.toolchain_lock(exclusive=True): items += prune_engines(c)
             except Failure: c.emit('message', 'Engine snapshots were kept because a game or build is running.')
     return items
 

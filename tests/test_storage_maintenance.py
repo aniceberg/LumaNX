@@ -16,7 +16,6 @@ sys.path.insert(0, str(ROOT/'Worker'))
 from core import atomic, read
 from apfs import clone_info
 import compact_cache as cache
-import engine
 import housekeeping
 
 TITLE = '0400000000010000'
@@ -154,7 +153,9 @@ class HousekeepingTests(Library, unittest.TestCase):
         engines = self.private/'engines'; names = ['bundled-' + c * 64 for c in 'abc']
         for index, name in enumerate(names):
             atomic(engines/name/'ready.json', {}); os.utime(engines/name/'ready.json', (index, index))
-        engine.prune(self.c, keep={names[0]})
+        # names[0] is still used by a workspace; names[2] is the newest other one.
+        root = self.workspace(); (root/'engine/.source-ready').write_text(names[0])
+        housekeeping.prune_engines(self.c)
         self.assertEqual(sorted(p.name for p in engines.iterdir()), [names[0], names[2]])
 
     def test_job_retention_keeps_quiet_refreshes_short(self):
