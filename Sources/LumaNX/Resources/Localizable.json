@@ -4286,5 +4286,49 @@
   {
     "source": "读取 NSP 元数据（{0}/{1}）",
     "en": "Read NSP metadata ({0}/{1})"
+  },
+  {
+    "source": "源文件名",
+    "en": "Source file"
+  },
+  {
+    "source": "自动下载缺失的封面",
+    "en": "Download missing cover art"
+  },
+  {
+    "source": "仅在线查询游戏标题和标题 ID。封面保存为 256×256 图片。",
+    "en": "Looks up only game titles and title IDs online. Covers are saved as 256×256 images."
+  },
+  {
+    "source": "没有找到此游戏的封面。",
+    "en": "No cover art was found for this game."
+  },
+  {
+    "source": "选择封面图片",
+    "en": "Choose cover image"
+  },
+  {
+    "source": "重新下载封面",
+    "en": "Refresh cover art"
+  },
+  {
+    "source": "更换封面…",
+    "en": "Replace cover art…"
+  },
+  {
+    "source": "封面索引下载失败：{0}",
+    "en": "Could not download the cover art index: {0}"
+  },
+  {
+    "source": "找不到此游戏。",
+    "en": "Game not found."
+  },
+  {
+    "source": "请选择小于 12 MB 的图片文件。",
+    "en": "Choose an image file smaller than 12 MB."
+  },
+  {
+    "source": "无法读取此图片。请选择 JPEG 或 PNG 文件。",
+    "en": "Could not read this image. Choose a JPEG or PNG file."
   }
 ]

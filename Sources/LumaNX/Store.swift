@@ -108,6 +108,36 @@ final class WorkerOutput: @unchecked Sendable {
         get { preferences.prepareAfterImport ?? true }
         set { preferences.prepareAfterImport = newValue; savePreferences() }
     }
+    var downloadCovers: Bool {
+        get { preferences.downloadCovers ?? true }
+        set { preferences.downloadCovers = newValue; savePreferences(); if newValue { coverAttempts.removeAll(); fetchMissingCovers() } }
+    }
+    /// Games already tried this session, so a title no source knows isn't requested on every refresh.
+    private var coverAttempts = Set<String>()
+    func fetchMissingCovers() {
+        guard downloadCovers, !preferences.library.isEmpty else { return }
+        let ids = games.filter { ($0.cover ?? "").isEmpty && !coverAttempts.contains($0.id) }.map(\.id)
+        guard !ids.isEmpty else { return }
+        coverAttempts.formUnion(ids)
+        let libraryId = preferences.libraryId
+        worker("fetchCovers",extra:["ids":ids],visible:false) { r in
+            guard libraryId == self.preferences.libraryId, (r["fetched"] as? [String])?.isEmpty == false else { return }
+            self.refresh()
+        }
+    }
+    /// Right-click on a cover: look it up again, replacing what is there.
+    func refreshCover(_ game: Game) {
+        worker("fetchCovers",extra:["ids":[game.id],"force":true,"replace":true],visible:false) { r in
+            if (r["fetched"] as? [String])?.isEmpty == false { self.refresh() }
+            else { self.notice = L("没有找到此游戏的封面。") }
+        }
+    }
+    func chooseCover(_ game: Game) {
+        let panel = NSOpenPanel(); panel.title = L("选择封面图片"); panel.canChooseFiles = true; panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.png,.jpeg]; panel.prompt = L("选择")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        worker("replaceCover",extra:["gameId":game.id,"path":url.path],visible:false) { _ in self.refresh() }
+    }
     var removeOldBuildsAfterRebuild: Bool {
         get { preferences.removeOldBuildsAfterRebuild ?? true }
         set { preferences.removeOldBuildsAfterRebuild = newValue; savePreferences() }
@@ -644,6 +674,7 @@ final class WorkerOutput: @unchecked Sendable {
                 self.tasks.sort { ($0.started ?? 0) > ($1.started ?? 0) }
             }
             if self.selectedGame == nil { self.selectedGame = self.games.first?.id }
+            self.fetchMissingCovers()
             completion?()
         }
     }

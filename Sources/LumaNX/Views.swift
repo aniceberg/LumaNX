@@ -103,7 +103,7 @@ struct ContentView: View {
                     List(selection:$store.selectedGame) {
                         ForEach(store.games.filter {search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.id.contains(search)}) { game in
                             HStack(spacing:16) {
-                                GameCover(game:game).frame(width:76,height:76).clipShape(RoundedRectangle(cornerRadius:12)).accessibilityHidden(true)
+                                GameCover(game:game).frame(width:76,height:76).clipShape(RoundedRectangle(cornerRadius:12)).accessibilityHidden(true).coverMenu(game)
                                 VStack(alignment:.leading,spacing:8) {
                                     Text(game.name).font(.headline).lineLimit(2)
                                     let runtime = game.runtimeVersionLabel
@@ -136,6 +136,19 @@ struct ContentView: View {
             if let game = store.selected {GameDetail(game:game).frame(width:360).contentCard(22)}
         }.padding(24).onDrop(of:[UTType.fileURL],isTargeted:nil) { providers in
             let group=DispatchGroup();let urls=DroppedURLs();for provider in providers {group.enter();_ = provider.loadObject(ofClass:URL.self){url,_ in if let url{urls.append(url)};group.leave()}};group.notify(queue:.main){store.addGames(urls.result())};return true
+        }
+    }
+}
+extension View {
+    func coverMenu(_ game:Game) -> some View { modifier(CoverMenu(game:game)) }
+}
+struct CoverMenu: ViewModifier {
+    @EnvironmentObject var store:Store
+    let game:Game
+    func body(content:Content) -> some View {
+        content.contextMenu {
+            Button(L("重新下载封面")) { store.refreshCover(game) }
+            Button(L("更换封面…")) { store.chooseCover(game) }
         }
     }
 }
@@ -176,7 +189,7 @@ struct GameDetail: View {
         GlassEffectContainer(spacing:12) {
         VStack(alignment:.leading,spacing:12) {
             HStack(alignment:.top,spacing:12) {
-                GameCover(game:game).frame(width:64,height:64).clipShape(RoundedRectangle(cornerRadius:12)).accessibilityHidden(true)
+                GameCover(game:game).frame(width:64,height:64).clipShape(RoundedRectangle(cornerRadius:12)).accessibilityHidden(true).coverMenu(game)
                 VStack(alignment:.leading,spacing:6) {
                     Text(game.name).font(.headline).lineLimit(3).fixedSize(horizontal:false,vertical:true)
                     Text(displayedVersion).font(.callout).foregroundStyle(.secondary)
@@ -219,21 +232,27 @@ struct GameDetail: View {
             }
             DisclosureGroup(isExpanded:$detailsExpanded) {
                 VStack(alignment:.leading,spacing:10) {
+                    // Imported file names read better than the hex ID, which stays in the tooltip.
+                    let sourceNames = game.packages.compactMap { $0.sourceFilename }.filter { !$0.isEmpty }
+                        .reduce(into:[String]()) { names, name in if !names.contains(name) {names.append(name)} }
+                    GameDetailField(title:sourceNames.isEmpty ? "Title ID" : "源文件名",value:sourceNames.isEmpty ? game.id : sourceNames.joined(separator:"\n"),
+                                    monospaced:sourceNames.isEmpty,help:game.id)
+                    if game.sourcesOnNAS == true {
+                        Label(L("源文件位于 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
+                    }
                     HStack(alignment:.top,spacing:16) {
-                        GameDetailField(title:"Title ID",value:game.id,monospaced:true)
+                        if let engine = game.offlineEngineStatus {
+                            let fullRevisions = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
+                            GameDetailField(title:"nxnative",value:engine.revisionSummary,monospaced:engine.builtRevision != nil)
+                                .help(fullRevisions.joined(separator:" → "))
+                        }
                         // The engine the online build was compiled with; builds from before engine versioning have none.
                         if game.onlineReady==true {
                             GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil,
                                             help:game.nextendoEngineUpdate == nil ? nil : "已有新版 Nextendo 引擎。重新准备联机版本即可使用。")
                         }
                     }
-                    if game.sourcesOnNAS == true {
-                        Label(L("源文件位于 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
-                    }
                     if let engine = game.offlineEngineStatus {
-                        let fullRevisions = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
-                        GameDetailField(title:"nxnative",value:engine.revisionSummary,monospaced:engine.builtRevision != nil)
-                            .help(fullRevisions.joined(separator:" → "))
                         if engine.change == .update, let highlight = engine.highlight {
                             Text(highlight).font(.caption).foregroundStyle(.secondary)
                         }
@@ -266,21 +285,17 @@ struct GameDetail: View {
                                             Text(package.kindName)
                                             Spacer(minLength:8)
                                             Text(package.display.isEmpty ? "v\(package.version)" : package.display).monospacedDigit()
+                                                .help(package.titleId)
                                         }.font(.callout.weight(.medium))
-                                        Text(package.titleId).monospaced().textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
-                                        if let size=package.contentSize {
-                                            Text(L(package.contentSizeKind=="archives" ? "内容归档" : "展开内容") + " · " + packageSize(size)).font(.caption).foregroundStyle(.secondary).help(exactSize(size))
+                                        let contentLabel = L(package.contentSizeKind=="archives" ? "内容归档" : "展开内容")
+                                        if let stored=package.storedSize {
+                                            // What the container holds on disk; the expanded size is only context.
+                                            Text(L("容器内数据") + " · " + packageSize(stored)).font(.caption).foregroundStyle(.secondary)
+                                                .help(package.contentSize.map { contentLabel + " · " + packageSize($0) } ?? exactSize(stored))
+                                        } else if let size=package.contentSize {
+                                            Text(contentLabel + " · " + packageSize(size)).font(.caption).foregroundStyle(.secondary).help(exactSize(size))
                                         } else {
                                             Text(L("内容大小未知")).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                        if let stored=package.storedSize {
-                                            Text(L("容器内数据") + " · " + packageSize(stored)).font(.caption).foregroundStyle(.secondary).help(exactSize(stored))
-                                        }
-                                        if let filename = package.sourceFilename, !filename.isEmpty {
-                                            Text(filename)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .textSelection(.enabled)
                                         }
                                     }.frame(maxWidth:.infinity,alignment:.leading)
                                 }
@@ -372,7 +387,8 @@ struct GameDetail: View {
                     .help(L("启动选项"))
                     .padding(.trailing,4)
                 }
-                .background(Brand.accent,in:.capsule)
+                // Same tinted glass as the single launch button's .glassProminent style.
+                .glassEffect(.regular.tint(Brand.accent).interactive(),in:.capsule)
                 .opacity(locked ? 0.45 : 1)
             } else {
                 primaryLaunchButton().buttonStyle(.glassProminent)
@@ -824,6 +840,9 @@ struct SettingsView: View {
                     }
                     Divider()
                     Toggle(L("导入后自动准备支持的游戏"),isOn:Binding(get:{store.prepareAfterImport},set:{store.prepareAfterImport=$0})).toggleStyle(.switch).controlSize(.small)
+                    Toggle(L("自动下载缺失的封面"),isOn:Binding(get:{store.downloadCovers},set:{store.downloadCovers=$0}))
+                        .toggleStyle(.switch).controlSize(.small)
+                        .help(L("仅在线查询游戏标题和标题 ID。封面保存为 256×256 图片。"))
                     Toggle(L("重新准备成功后删除旧构建"),
                            isOn:Binding(get:{store.removeOldBuildsAfterRebuild},set:{store.removeOldBuildsAfterRebuild=$0}))
                         .toggleStyle(.switch).controlSize(.small)
