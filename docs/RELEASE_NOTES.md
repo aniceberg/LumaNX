@@ -1,3 +1,10 @@
+## Local build 47 (2026-12-01)
+
+- Compatible Nextendo preparations now default to one runtime for offline and online play. Offline launch keeps networking off. A per-game switch allows a separate offline engine when desired.
+- Consolidation verifies all sealed runtime files and matching game sources before retiring the separate active offline release. Saves, rebuild caches, pinned rollback releases and NAS publication pins are retained. Repeated offline preparation reuses the shared runtime instead of recreating another copy.
+- Shared assets remain uncompressed for Nextendo compatibility. Existing shader recipes and engine/runtime dependency pins are unchanged.
+- Collect unreferenced raw compact-cache objects as well as compressed archives.
+
 ## Local build 46 (2026-12-01)
 
 - Make NAS publication transactional: failures retain the previous registration and active runtime, and successful republication retires the superseded local-code cache. Unrelated rollback runtime releases are preserved.

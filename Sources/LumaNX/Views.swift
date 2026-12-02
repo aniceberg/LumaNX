@@ -432,6 +432,14 @@ struct GameDetail: View {
                 }
                 nextendoPreparation
                 toolDivider
+                if game.canShareRuntime == true || game.sharedRuntimeRequested == true {
+                    GameToolCheckbox(title:"离线与联机共用一个运行版本",symbol:"externaldrive",isOn:Binding(
+                        get:{game.sharedRuntimeRequested ?? false},
+                        set:{store.confirmSharedRuntime(game,enabled:$0)}
+                    ),locked:store.executionBusy || !store.queue.isEmpty || game.playingFromNAS == true)
+                    .help(L("使用 Nextendo 运行版本进行两种模式的游戏。离线启动时关闭网络；不需要保留单独的离线版本。"))
+                    toolDivider
+                }
                 Button {store.generateIPA(game)} label:{GameToolLabel(title:"生成 IPA…",symbol:"iphone.and.arrow.forward",accessory:"chevron.right")}
                     .disabled(!game.canExportIPA || !game.buildable || store.executionBusy || !store.queue.isEmpty)
                     .help(game.canExportIPA ? L("导出 iPhone / iPad 未签名包；需 Xcode iOS 平台及 XcodeGen。") : L("NUP 与已解包游戏目前仅支持 Mac 运行，尚未开放 IPA 导出。"))
@@ -442,12 +450,14 @@ struct GameDetail: View {
                     toolDivider
                 }
                 if game.ready==true {
+                    if game.sharedRuntimeRequested != true {
                     GameToolCheckbox(title:"压缩游戏资源（Zstandard）",symbol:"archivebox",isOn:Binding(
                         get:{game.assetCompressionRequested ?? false},
                         set:{store.confirmAssetCompression(game,enabled:$0)}
                     ),locked:store.executionBusy || !store.queue.isEmpty || game.playingFromNAS == true)
                     .help(L("可选。游戏运行时按需解压资源，存档单独保存。"))
                     toolDivider
+                    }
                     DisclosureGroup {
                         let settingsLocked = store.executionBusy || !store.queue.isEmpty
                         VStack(alignment:.leading,spacing:0) {

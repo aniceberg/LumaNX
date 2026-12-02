@@ -342,12 +342,13 @@ class OnlineEngineToolsTests(unittest.TestCase):
                          library=str(root/'library'),engineDir='',onlineEngineDir=str(engine))
             if network: request['network']=network
             path=root/'request.json';path.write_text(json.dumps(request));os.chmod(path,0o600)
+            atomic(root/'library/catalog.json',dict(schema=1,games=[dict(id=request['gameId'],packages=[])]))
             order=[]
             def lock(self,exclusive=False):
                 order.append('lock');return contextlib.nullcontext()
             with patch.object(sys,'argv',['main.py','--request',str(path)]),redirect_stdout(StringIO()),\
                     patch('online.ensure_engine_tools',side_effect=lambda c:order.append('tools')),\
-                    patch('build.build',side_effect=lambda c:order.append('build') or {}),\
+                    patch('build.build',side_effect=lambda c,target='macos':order.append('build') or {}),\
                     patch.object(Context,'toolchain_lock',lock):
                 main.main()
             return order

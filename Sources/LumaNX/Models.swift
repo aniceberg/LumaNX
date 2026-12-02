@@ -96,6 +96,8 @@ struct Game: Codable, Identifiable {
     var nextendoEngineUpdate: String?
     /// The online build is also what offline play runs (no local offline build).
     var offlineFromOnline: Bool?
+    var sharedRuntimeRequested: Bool?
+    var canShareRuntime: Bool?
     var onlinePreparation: OnlinePreparation?
     /// A prepared online build and a configured engine allow an online rebuild.
     func preparesOnline(onlineEngineDir: String?) -> Bool {
@@ -221,7 +223,7 @@ struct TaskRecord: Codable, Identifiable {
             if network == "nextendo" { return L("准备 Nextendo 联机") }
             if combinedRebuild == true { return L("重新准备离线版本") }
         }
-        return ["publishNASSources":L("将托管源文件移至 NAS"),"restoreNAS":L("移回此 Mac"),"publishNAS":L("移至 NAS 并直接游玩"),"scanImport":L("扫描游戏文件"),"compressAssets":L("压缩游戏资源"),"uncompressAssets":L("使用未压缩资源"),"archiveGame":L("归档到 NAS"),"restoreGame":L("恢复到本地"),"backupSave":L("备份存档"),"restoreSave":L("恢复存档"),"activateRelease":L("切换运行版本"),"listRecovery":L("读取存档备份与运行版本"),"convertFiles":L("文件转换"),"conversionKeys":L("导入转换密钥"),"catalog":L("读取游戏库"),"saveInput":L("保存映射"),"worker":L("本地任务"),"setup":L("创建游戏库"),"clean":L("清理游戏文件"),"remove":L("移出游戏库"),"diagnostics":L("导出诊断"),"exportIPA":L("生成 IPA"),"prepareEngine":L("准备引擎工具"),"import":L("导入游戏"),"build":L("准备游戏"),"migrate":L("迁移构建"),"launch":L("运行游戏"),"keys":L("导入密钥"),"preflight":L("环境检查"),"installMetal":L("安装 Metal 编译组件"),"uninstallMetal":L("卸载 Metal 编译组件")][operation] ?? operation
+        return ["setSharedRuntime":L("共用离线与联机运行版本"),"publishNASSources":L("将托管源文件移至 NAS"),"restoreNAS":L("移回此 Mac"),"publishNAS":L("移至 NAS 并直接游玩"),"scanImport":L("扫描游戏文件"),"compressAssets":L("压缩游戏资源"),"uncompressAssets":L("使用未压缩资源"),"archiveGame":L("归档到 NAS"),"restoreGame":L("恢复到本地"),"backupSave":L("备份存档"),"restoreSave":L("恢复存档"),"activateRelease":L("切换运行版本"),"listRecovery":L("读取存档备份与运行版本"),"convertFiles":L("文件转换"),"conversionKeys":L("导入转换密钥"),"catalog":L("读取游戏库"),"saveInput":L("保存映射"),"worker":L("本地任务"),"setup":L("创建游戏库"),"clean":L("清理游戏文件"),"remove":L("移出游戏库"),"diagnostics":L("导出诊断"),"exportIPA":L("生成 IPA"),"prepareEngine":L("准备引擎工具"),"import":L("导入游戏"),"build":L("准备游戏"),"migrate":L("迁移构建"),"launch":L("运行游戏"),"keys":L("导入密钥"),"preflight":L("环境检查"),"installMetal":L("安装 Metal 编译组件"),"uninstallMetal":L("卸载 Metal 编译组件")][operation] ?? operation
     }
 }
 struct ToolCheck: Decodable, Identifiable {

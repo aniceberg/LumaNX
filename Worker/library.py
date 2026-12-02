@@ -339,6 +339,9 @@ def catalog(c):
         if selected: g['display']=selected['display'] or p['builds'].get(strategy.get('version',p['package']),{}).get('display',strategy.get('version',''))
         nas_online=g.get('nasRuntime',{}).get('slot')=='nextendo-shared'
         g['onlineReady']=nas_online or any((c.library/'games'/g['id']/name/'current/online/routes.tsv').is_file() for name in ('nextendo','nextendo-shared'))
+        from shared_runtime import candidate as shared_candidate
+        g['canShareRuntime'] = shared_candidate(c,g) is not None
+        g['sharedRuntimeRequested'] = bool(g.get('sharedRuntimeRequested',False))
         # The engine an online build was made with, and whether the selected engine is newer.
         if g['onlineReady']:
             built=next((read(c.library/'games'/g['id']/name/'current/manifest.json',{}).get('nextendoEngineVersion')

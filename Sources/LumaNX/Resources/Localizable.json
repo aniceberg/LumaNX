@@ -4586,5 +4586,49 @@
   {
     "source": "字节",
     "en": "bytes"
+  },
+  {
+    "source": "离线与联机共用一个运行版本",
+    "en": "Use one runtime for offline and online play"
+  },
+  {
+    "source": "使用 Nextendo 运行版本进行两种模式的游戏。离线启动时关闭网络；不需要保留单独的离线版本。",
+    "en": "Use the Nextendo runtime for both play modes. Offline launch disables networking, without a separate offline copy."
+  },
+  {
+    "source": "共用一个离线与联机运行版本？",
+    "en": "Use one runtime for offline and online play?"
+  },
+  {
+    "source": "允许单独的离线运行版本？",
+    "en": "Allow a separate offline runtime?"
+  },
+  {
+    "source": "先完整校验 Nextendo 运行版本，再移除单独的活动离线版本。存档、重建缓存和固定的回滚版本保留。以后准备时也会共用；共用资源保持未压缩。",
+    "en": "Verify the complete Nextendo runtime, then remove the separate active offline runtime. Keep saves, rebuild caches and pinned rollback versions. Future preparation also shares this runtime; shared assets remain uncompressed."
+  },
+  {
+    "source": "当前共用版本仍可用于两种模式。下次准备离线游戏时会创建单独的离线运行版本，并占用额外空间。",
+    "en": "The shared runtime remains playable in both modes. Preparing offline next time creates a separate runtime and uses additional storage."
+  },
+  {
+    "source": "共用运行版本",
+    "en": "Use shared runtime"
+  },
+  {
+    "source": "允许单独版本",
+    "en": "Allow separate runtime"
+  },
+  {
+    "source": "离线与联机现在共用一个运行版本。",
+    "en": "Offline and online play now share one runtime."
+  },
+  {
+    "source": "下次准备离线游戏时将创建单独版本。",
+    "en": "The next offline preparation will create a separate runtime."
+  },
+  {
+    "source": "共用离线与联机运行版本",
+    "en": "Share offline and online runtime"
   }
 ]
