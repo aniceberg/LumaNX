@@ -615,13 +615,13 @@ final class WorkerOutput: @unchecked Sendable {
                 self.checkEnvironment {
                     guard libraryId == self.preferences.libraryId else { return }
                     guard self.environmentReady else {
-                        self.selection = "settings"; self.notice = "游戏已导入，请完成工具链检查后准备运行文件。"; return
+                        self.selection = "settings"; self.notice = "游戏已导入。"; return
                     }
                     candidates.forEach { self.enqueue($0,includeNextendo:true) }
                     if let engine {
                         onlineOnly.forEach { self.queueNextendoWhenEligible($0.id,libraryId:libraryId,engine:engine) }
                     }
-                    self.notice = "导入完成，文件齐全的游戏已加入准备队列；完成后可启动。"
+                    self.notice = "导入完成，已加入准备队列。"
                 }
             }
         }
@@ -1134,7 +1134,7 @@ final class WorkerOutput: @unchecked Sendable {
     func remove(_ game: Game) { worker("remove",extra:["gameId":game.id]) { _ in self.refresh() } }
     func clean(_ game: Game, kind: String) {
         worker("clean",extra:["gameId":game.id,"kind":kind]) { result in
-            if (result["retainedShared"] as? Int ?? 0)>0 {self.notice="已移除该游戏的内容登记；其他游戏仍在使用的共享文件已保留。"}
+            if (result["retainedShared"] as? Int ?? 0)>0 {self.notice="已移出游戏库；共享文件已保留。"}
             self.refresh()
         }
     }
@@ -1209,7 +1209,7 @@ final class WorkerOutput: @unchecked Sendable {
         guard config.conflicts.isEmpty, let d = try? JSONEncoder().encode(config), let obj = try? JSONSerialization.jsonObject(with:d) else { return }
         var extra: [String:Any] = ["config":obj]; if let game { extra["gameId"] = game.id }
         worker("saveInput",extra:extra,visible:false) { _ in
-            if game == nil { self.globalInput = config }; self.notice = "映射已保存，下次启动游戏时生效，无需重新编译。"; self.editingInput = false
+            if game == nil { self.globalInput = config }; self.notice = "映射已保存。"; self.editingInput = false
         }
     }
     func terminate() {

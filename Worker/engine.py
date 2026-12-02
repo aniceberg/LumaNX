@@ -4,6 +4,7 @@ Only private snapshots are modified or compiled. No engine downloads at runtime.
 """
 from __future__ import annotations
 import ast
+import contextlib
 import hashlib
 import json
 import os
@@ -12,7 +13,8 @@ import re
 import shutil
 import tempfile
 import uuid
-from core import Failure, atomic, digest, profiles, read
+from apfs import private_bytes
+from core import Failure, atomic, clone, digest, profiles, read
 
 HELP = 'nxnative 随应用内置。组件缺失或校验失败时，请重新安装完整璃游；游戏构建使用私有副本。'
 SDK_HELP = '首次准备引擎读取工具需要 Microsoft .NET 10 SDK（macOS Arm64），只有运行时不够。安装官方 SDK 后重新检查；已有完整工具缓存时不再需要 SDK。安装方法见环境安装说明。'
@@ -212,7 +214,7 @@ def prepare(c):
             repo = stage/'source'; repo.mkdir()
             files=list(source_files(c.engine));total=sum(path.stat().st_size for path in files);done=0
             for path in files:
-                c.check(); dest=repo/path.relative_to(c.engine); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(path,dest)
+                c.check(); dest=repo/path.relative_to(c.engine); clone(path,dest); shutil.copystat(path,dest)
                 dest.chmod(dest.stat().st_mode | 0o600)
                 done+=path.stat().st_size;c.progress(done,total)
             if source_hash(repo) != info['sourceHash']: raise Failure('复制期间引擎源码发生变化，请重新准备。')
@@ -252,6 +254,47 @@ def prepare(c):
                 if backup.exists(): backup.rename(target)
                 raise
             shutil.rmtree(backup,ignore_errors=True)
+            try: prune(c, keep={info['fingerprint']})
+            except (Failure, OSError): pass
             return dict(info, path=str(target), reused=False)
         finally:
             shutil.rmtree(stage,ignore_errors=True)
+
+
+def tree_private_bytes(root):
+    total=0
+    for path in Path(root).rglob('*'):
+        if path.is_file() and not path.is_symlink(): total+=private_bytes(path)
+    return total
+
+
+def prune(c, keep=(), dry_run=False):
+    """Remove prepared engine snapshots nothing uses; keep the newest previous one.
+
+    Callers hold the exclusive toolchain lock (prepare) or run cleanup when no task
+    is active, so no build reads a snapshot being removed."""
+    engines=c.private/'engines'
+    if not engines.is_dir() or engines.is_symlink(): return []
+    keep=set(keep)
+    if c.engine is not None:
+        with contextlib.suppress(Failure, OSError): keep.add(inspect_source(c)['fingerprint'])
+    online=c.r.get('onlineEngineDir')
+    if online:
+        with contextlib.suppress(Exception):
+            from online import select_engine
+            saved=c.engine
+            try:
+                c.engine=select_engine(dict(c.r,network='nextendo')); keep.add(inspect_source(c)['fingerprint'])
+            finally: c.engine=saved
+    ready=sorted((p for p in engines.iterdir() if p.is_dir() and not p.is_symlink() and (p/'ready.json').is_file()),
+                 key=lambda p:(p/'ready.json').stat().st_mtime_ns,reverse=True)
+    spare=[p for p in ready if p.name not in keep][:1]
+    keep|={p.name for p in spare}
+    removed=[]
+    for path in engines.iterdir():
+        if path.is_symlink() or not path.is_dir() or path.name in keep: continue
+        if not (re.fullmatch(r'(bundled|external)-[a-f0-9]{64}',path.name) or path.name.startswith(('.partial-','.previous-'))): continue
+        item=dict(kind='engine',path=str(path),bytes=tree_private_bytes(path),action='delete')
+        if not dry_run: shutil.rmtree(path)
+        removed.append(item)
+    return removed

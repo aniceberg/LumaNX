@@ -21,9 +21,7 @@ struct ContentView: View {
                     Label(L("设置"),systemImage:"gearshape").tag("settings")
                 }.listStyle(.sidebar).scrollContentBackground(.hidden)
                 VStack(alignment:.leading,spacing:6) {
-                    Label(store.executionBusy ? L("任务进行中") : L("本地运行"),systemImage:store.executionBusy ? "circle.dotted" : "checkmark.shield")
                     NextendoLibraryStatus(model:store.nextendo)
-                    Text(L("游戏与密钥由玩家自行导入")).font(.caption).foregroundStyle(.secondary)
                     AppUpdateFooter(updater:store.appUpdater)
                 }.font(.caption).padding(12).frame(maxWidth:.infinity,alignment:.leading).glassSurface(16).padding(.bottom,16)
             }.padding(.horizontal,12).navigationSplitViewColumnWidth(min:205,ideal:225,max:270)
@@ -46,7 +44,7 @@ struct ContentView: View {
                 .toolbar {
                     ToolbarItemGroup(placement:.primaryAction) {
                         if store.selection == "library" || store.selection == nil {
-                        Button(action:store.chooseGames){Label(L(store.importActionTitle),systemImage:"plus")}.help(L("添加游戏包、NUP 或 Switch 2 已解包目录（⌘O）；NUP 与已解包目录无需密钥。"))
+                        Button(action:store.chooseGames){Label(L(store.importActionTitle),systemImage:"plus")}.help(L("添加游戏包、NUP 或 Switch 2 已解包目录（⌘O）"))
                         }
                     }
                 }
@@ -97,7 +95,7 @@ struct ContentView: View {
                     VStack(spacing:16) {
                         BrandMark(size:104)
                         Text(L("收藏你的第一段旅程")).font(.title2.bold())
-                        Text(!store.environmentReady ? L("先检查系统、Xcode 与 Metal 组件，\n再选择游戏库、导入密钥和游戏。") : L("添加游戏包、NUP 或 Switch 2 已解包目录。\nNSP 等游戏包需要 prod.keys；NUP 与已解包目录无需密钥。")).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text(!store.environmentReady ? L("先完成环境检查。") : L("添加游戏包、NUP 或 Switch 2 已解包目录。")).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         Button(action:store.chooseGames){Label(L(store.importActionTitle),systemImage:"plus")}.buttonStyle(.glassProminent).controlSize(.large)
                         Text(L("游戏、密钥与固件均需自行提供")).font(.caption).foregroundStyle(.tertiary)
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -165,13 +163,13 @@ struct GameDetail: View {
         return ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file)
     }
     private func exactSize(_ bytes:Int64) -> String {bytes.formatted() + " " + L("字节")}
-    private func storageField(_ title:String,bytes:Int64?) -> some View {
+    private func storageField(_ title:String,bytes:Int64?,help:String="") -> some View {
         HStack {
             Text(L(title))
             Spacer()
             Text(bytes.map {ByteCountFormatter.string(fromByteCount:$0,countStyle:.file)} ?? L("无法读取"))
                 .monospacedDigit()
-        }.font(.caption)
+        }.font(.caption).help(help.isEmpty ? "" : L(help))
     }
     var body:some View {
         ScrollView {
@@ -192,10 +190,6 @@ struct GameDetail: View {
                 Label(L("nxnative 引擎可更新"),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
                     .help(L("重新准备游戏即可使用新版 nxnative。当前版本仍可启动。"))
             }
-            if game.onlineReady==true, let newer=game.nextendoEngineUpdate {
-                Label(String(format:L("Nextendo 引擎可更新至 %@"),newer),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
-                    .help(L("联机版本使用较旧的 Nextendo 引擎构建。请使用“重新检查并准备”更新。"))
-            }
             if game.sourceKind=="dump" {
                 Label(L("已解包游戏 · 仅 Mac · 实验性"),systemImage:"desktopcomputer").font(.caption).foregroundStyle(.secondary)
             }
@@ -205,11 +199,12 @@ struct GameDetail: View {
             if game.ready==true {
                 launchButton
             } else if game.archived==true {
-                Label(L("已归档到 NAS，恢复到本地后可启动。"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
+                Label(L("已归档到 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
                 if let archiveSize=game.archiveSize,let restoreSize=game.restoreSize {
                     Text(L("NAS 归档：")+ByteCountFormatter.string(fromByteCount:archiveSize,countStyle:.file)+L("；恢复后本地：")+ByteCountFormatter.string(fromByteCount:restoreSize,countStyle:.file)).font(.caption).foregroundStyle(.secondary)
                 }
                 Button {store.restoreGame(game)} label:{Label(L("恢复到本地"),systemImage:"arrow.down.to.line").frame(maxWidth:.infinity)}.buttonStyle(.glassProminent).controlSize(.large).disabled(store.executionBusy || !store.queue.isEmpty)
+                    .help(L("恢复后即可启动，无需重新编译。"))
             } else {
                 Button {store.enqueue(game)} label:{Label(L("准备运行文件"),systemImage:"hammer").frame(maxWidth:.infinity)}.buttonStyle(.glassProminent).controlSize(.large).disabled(!game.buildable)
                 if !(game.missing ?? []).isEmpty {
@@ -226,9 +221,11 @@ struct GameDetail: View {
                 VStack(alignment:.leading,spacing:10) {
                     HStack(alignment:.top,spacing:16) {
                         GameDetailField(title:"Title ID",value:game.id,monospaced:true)
-                        if game.ready==true {GameDetailField(title:"当前运行版本",value:displayedVersion)}
                         // The engine the online build was compiled with; builds from before engine versioning have none.
-                        if game.onlineReady==true {GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil)}
+                        if game.onlineReady==true {
+                            GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil,
+                                            help:game.nextendoEngineUpdate == nil ? nil : "已有新版 Nextendo 引擎。重新准备联机版本即可使用。")
+                        }
                     }
                     if game.sourcesOnNAS == true {
                         Label(L("源文件位于 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
@@ -246,11 +243,12 @@ struct GameDetail: View {
                     }
                     if !(game.missing ?? []).isEmpty {
                         Label(L("准备条件未满足"),systemImage:"exclamationmark.triangle").font(.subheadline).foregroundStyle(.orange)
+                            .help(L("当前 nxnative 配置要求指定版本及着色器素材；这与 DLC 或本体是否完整无关。"))
                         ForEach(game.missing ?? [],id:\.self){Text(L($0)).font(.caption)}
-                        Text(L("当前 nxnative 配置要求指定版本及着色器素材；这与 DLC 或本体是否完整无关。")).font(.caption).foregroundStyle(.secondary)
                     }
                     if (game.ready==true || game.archived==true),game.packages.isEmpty {
-                        Text(L("已编译游戏无需源文件即可游玩。添加更新或 DLC 前需重新导入源文件。")).font(.caption).foregroundStyle(.secondary)
+                        Label(L("未保留源文件"),systemImage:"doc.badge.ellipsis").font(.caption).foregroundStyle(.secondary)
+                            .help(L("已编译游戏无需源文件即可游玩。添加更新或 DLC 前需重新导入源文件。"))
                     }
                     if (game.ready==true || game.archived==true),!game.packages.isEmpty,!(game.buildMissing ?? []).isEmpty {
                         Label(L("重新构建所需内容"),systemImage:"hammer").font(.caption).foregroundStyle(.secondary)
@@ -260,6 +258,7 @@ struct GameDetail: View {
                         Divider()
                         VStack(alignment:.leading,spacing:6) {
                             Text(L("导入内容")).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                .help(game.sourceKind=="nup" ? L("展开内容是每个包的未压缩文件大小；容器内数据是其压缩后的数据大小。共享数据可能属于多个包，因此不能相加作为磁盘占用。") : "")
                             VStack(alignment:.leading,spacing:12) {
                                 ForEach(game.packages){package in
                                     VStack(alignment:.leading,spacing:4){
@@ -291,14 +290,10 @@ struct GameDetail: View {
                     if let storage=game.storage {
                         Divider()
                         Text(L("存储空间")).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                        storageField("托管源文件",bytes:storage.managedSources)
+                        storageField("托管源文件",bytes:storage.managedSources,help:"源文件按容器计数一次。")
                         storageField("构建缓存",bytes:storage.buildCache)
-                        storageField("游戏运行文件",bytes:storage.gameFiles)
+                        storageField("游戏运行文件",bytes:storage.gameFiles,help:"已准备的资源、运行版本和着色器数据。")
                         storageField("本地文件总计",bytes:storage.total)
-                        Text(L("源文件按容器计数一次。游戏运行文件包含已准备的资源、运行版本和着色器数据。大小按文件字节计算；APFS 克隆、压缩和共享数据可能使实际磁盘占用不同。")).font(.caption).foregroundStyle(.secondary)
-                        if game.sourceKind=="nup" {
-                            Text(L("展开内容是每个包的未压缩文件大小；容器内数据是其压缩后的数据大小。共享数据可能属于多个包，因此不能相加作为磁盘占用。")).font(.caption).foregroundStyle(.secondary)
-                        }
                     }
                 }.padding(.horizontal,12).padding(.bottom,12).frame(maxWidth:.infinity,alignment:.leading)
                 .id(Localization.language)
@@ -341,7 +336,7 @@ struct GameDetail: View {
         .alert(cleanKind=="sources" ? L("删除托管源文件？") : L("清理构建缓存？"),isPresented:$confirmClean) {
             Button(L("取消"),role:.cancel){}
             Button(L("确认清理"),role:.destructive){store.clean(game,kind:cleanKind)}
-        } message:{Text(L("仅处理托管副本；原始文件、存档和上次成功的运行版本保留。其他游戏仍在引用的共享文件会保留。"))}
+        } message:{Text(L("原始文件、存档和上次成功的运行版本保留。"))}
     }
 
     private var launchButton: some View {
@@ -490,7 +485,7 @@ struct GameDetail: View {
                     }.disclosureGroupStyle(GameToolDisclosureStyle())
                     toolDivider
                 }
-                if game.ready == true || game.archived == true {
+                if game.ready == true || game.playingFromNAS == true {
                     DisclosureGroup {
                         VStack(alignment:.leading,spacing:4) {
                             if game.playingFromNAS == true {
@@ -501,8 +496,6 @@ struct GameDetail: View {
                                 }
                                 Button {store.moveNASGameBackToMac(game)} label:{GameToolLabel(title:"移回此 Mac",symbol:"arrow.down.to.line")}
                                     .help(L("校验并启用本地副本，保留 NAS 副本。"))
-                            } else if game.archived == true {
-                                Button {store.restoreGame(game)} label:{GameToolLabel(title:"恢复到本地",symbol:"arrow.down.to.line")}
                             } else {
                                 Button {store.publishPlayableGame(game)} label:{GameToolLabel(title:"移至 NAS 并直接游玩",symbol:"externaldrive.connected.to.line.below")}
                                 Button {store.archiveGame(game)} label:{GameToolLabel(title:"归档到 NAS…",symbol:"externaldrive.badge.plus")}
@@ -582,13 +575,15 @@ struct GameDetail: View {
                                     support: NextendoPreparationStatus.VersionSupport? = nil,
                                     help: String = "") -> some View {
         let summary = support.map { "\(value) · \($0.label)" } ?? value
+        // Group is transparent to the grid, so both cells stay columns and share one tooltip.
         return GridRow {
-            Text(L(title)).accessibilityHidden(true).help(help)
-            Text(summary)
-                .foregroundStyle(support == .unsupported ? Color.orange : Color.primary)
-                .accessibilityLabel(Text(verbatim:"\(L(title)) \(summary)"))
-                .accessibilityHint(Text(help))
-                .help(help)
+            Group {
+                Text(L(title)).accessibilityHidden(true)
+                Text(summary)
+                    .foregroundStyle(support == .unsupported ? Color.orange : Color.primary)
+                    .accessibilityLabel(Text(verbatim:"\(L(title)) \(summary)"))
+                    .accessibilityHint(Text(help))
+            }.help(help)
         }
     }
     private var toolDivider:some View {Divider().padding(.leading,44)}
@@ -597,11 +592,13 @@ private struct GameDetailField:View {
     let title:String
     let value:String
     var monospaced=false
+    /// Explanation shown as a tooltip; source text, translated here.
+    var help:String?=nil
     var body:some View {
         VStack(alignment:.leading,spacing:4) {
             Text(L(title)).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             Text(value).font(monospaced ? .callout.monospaced().weight(.medium) : .callout.weight(.medium)).textSelection(.enabled)
-        }.frame(maxWidth:.infinity,alignment:.leading)
+        }.frame(maxWidth:.infinity,alignment:.leading).help(help.map {L($0)} ?? "")
     }
 }
 private struct GameToolCardStyle:ViewModifier {
@@ -671,13 +668,11 @@ struct TasksView: View {
     private var history: [TaskRecord] {store.tasks.filter {!$0.active && !["failed","interrupted"].contains($0.state) && !$0.hasWarnings}}
     var body: some View {
         WorkspacePage(maxWidth:820) {
-            WorkspaceHeading(title:"准备任务",subtitle:"",symbol:"checklist") {
-                Button(L("打开日志")) {store.reveal(store.privateRoot.appendingPathComponent("logs"))}.buttonStyle(.glass)
-            }
             HStack(spacing:8) {
                 StatusPill(title:"进行中 \(store.activeTasks.count)",symbol:"circle.dotted")
                 StatusPill(title:"等待中 \(store.queue.count)",symbol:"clock",color:.secondary)
                 Spacer()
+                Button(L("打开日志")) {store.reveal(store.privateRoot.appendingPathComponent("logs"))}.buttonStyle(.glass).controlSize(.small)
             }
             if store.tasks.isEmpty && store.queue.isEmpty {
                 GlassPanel {
@@ -753,7 +748,7 @@ struct TaskCard: View {
                         .accessibilityLabel(L("删除任务记录")).help(L("仅删除任务记录，保留日志和生成文件。"))
                 }
             }.buttonStyle(.glass)
-            if let msg=task.message,!msg.isEmpty,msg != task.stage,(task.diagnostics ?? []).isEmpty {
+            if let msg=task.message,!msg.isEmpty,msg != task.stage,L(msg) != task.stateName,(task.diagnostics ?? []).isEmpty {
                 Text(L(msg)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
             if task.active {
@@ -805,9 +800,6 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     var body: some View {
         WorkspacePage {
-            WorkspaceHeading(title:"设置",subtitle:"",symbol:"slider.horizontal.3") {
-                Button(L("导出诊断包…"),action:store.exportDiagnostics).buttonStyle(.glass)
-            }
             HStack(alignment:.top,spacing:16) {
                 GlassPanel(title:"语言与外观",symbol:"paintpalette") {
                     VStack(alignment:.leading,spacing:6) {Text(L("语言")).font(.caption).foregroundStyle(.secondary);LanguagePicker().labelsHidden().controlSize(.large)}
@@ -838,6 +830,7 @@ struct SettingsView: View {
                         .help(L("仅删除被本次重新准备替换的运行版本。若要保留旧版本以便回退，请关闭此选项。"))
                 }
             }
+            StorageSettingsPanel()
             NextendoPanel(model:store.nextendo)
             GlassPanel {
                 HStack {
@@ -872,9 +865,14 @@ struct SettingsView: View {
                     Spacer(minLength:0)
                     Button(L("开源许可与版权说明")){store.openDocumentation(.licenses)}.controlSize(.small)
                 }
-                Text(L("LumaNX 是 nxnative 的第三方图形界面，支持 Switch 游戏准备、macOS 启动及 iPhone / iPad 未签名 IPA 导出。与 Nintendo 无隶属或认可关系。")).font(.caption).foregroundStyle(.secondary)
+                Text(L("LumaNX 是 nxnative 的第三方图形界面。与 Nintendo 无隶属关系。")).font(.caption).foregroundStyle(.secondary)
             }
         }.buttonStyle(.glass).disclosureGroupStyle(GlassDisclosureStyle()).navigationTitle(L("设置"))
+        .toolbar {
+            ToolbarItem(placement:.primaryAction) {
+                Button(L("导出诊断包…"),action:store.exportDiagnostics)
+            }
+        }
     }
     private var inputMappingAction:some View {
         Button(L("设置全局键鼠与手柄映射")) {store.inputGame=nil;store.editingInput=true}
@@ -1048,10 +1046,9 @@ struct EnvironmentSetupView: View {
                 }
             }
             CompactDisclosure(title:"安装其他环境",symbol:"questionmark.circle") {
-                Text(L("先准备 Mac 运行环境。需要 Apple Silicon、macOS 26 或更新系统、完整 Xcode 和 Metal 编译组件。检查通过后再导入玩家内容。"))
                 Text(L("1. 获取完整 Xcode，打开一次，完成许可与初始组件安装。\n2. 选择 Xcode.app 并重新检查，缺少 Metal 时点击安装。\n3. 展开每项“安装与修复方法”查看具体步骤，全部通过后继续。"))
-                Text(L("Python、Python 扩展、.NET 运行时、SPIRV-Cross、Zstandard 与 nxnative 随应用提供。首次准备工具无需单独下载引擎或安装 .NET SDK。"))
             }.font(.caption).foregroundStyle(.secondary)
+                .help(L("Python、.NET 运行时、SPIRV-Cross、Zstandard 与 nxnative 已随应用提供。"))
         }
     }
 }
@@ -1084,27 +1081,28 @@ struct OnboardingView: View {
                     if step==0 {
                         EnvironmentSetupView()
                     } else if step==1 {
-                        Text(L("游戏文件会复制到此位置，支持外置硬盘。请为大型游戏预留充足空间。璃游不附带游戏、密钥或固件，所有内容均由玩家自行导入。")).foregroundStyle(.secondary)
+                        Text(L("游戏文件会复制到此位置，支持外置硬盘。")).foregroundStyle(.secondary)
                         Button(L("选择游戏库文件夹…"),action:store.chooseLibrary).buttonStyle(.glassProminent)
+                            .help(L("请为大型游戏预留充足空间。"))
                         Text(store.preferences.library.isEmpty ? L("尚未选择") : store.preferences.library).font(.callout).textSelection(.enabled)
                     } else if step==2 {
-                        Text(L("NSP 等游戏包需要 prod.keys；NUP 与 Switch 2 已解包目录无需密钥，可跳过此步。")).foregroundStyle(.secondary)
+                        Text(L("NSP 等游戏包需要 prod.keys。")).foregroundStyle(.secondary)
                         Button(L("导入 prod.keys…"),action:store.importKeys).buttonStyle(.glassProminent).disabled(store.importingKeys)
+                            .help(L("导入时检查格式，首次读取游戏时验证解密能力。密钥仅保存在本机私有目录，源文件保持原样。"))
                         Button(L("仅添加 NUP 或已解包游戏，跳过密钥")){store.onboardingStep=3}.disabled(store.importingKeys)
                         if let task=store.tasks.first(where:{$0.operation=="keys" && $0.active}) {TaskProgressView(task:task,compact:true)}
                         Label(L(store.keyStatus),systemImage:store.hasImportedKeys ? "checkmark.circle.fill" : "key").foregroundStyle(store.hasImportedKeys ? Color.teal : .secondary)
-                        Text(L("导入时检查格式，首次读取游戏时验证解密能力。密钥仅保存在本机私有目录，源文件保持原样。")).font(.caption).foregroundStyle(.secondary)
                     } else {
                         Label(L("可以添加游戏"),systemImage:"checkmark.circle.fill").foregroundStyle(.teal)
-                        Text(L("选择游戏包，或包含 base/exefs 与 base/romfs 的已解包根目录。更新需要合并后的完整 RomFS；导入后校验版本并准备 Mac 运行文件。")).foregroundStyle(.secondary)
+                        Text(L("选择游戏包或已解包根目录。")).foregroundStyle(.secondary)
+                            .help(L("已解包目录需包含 base/exefs 与 base/romfs。更新需要合并后的完整 RomFS；导入后校验版本并准备 Mac 运行文件。"))
                         Toggle(L("导入后自动准备支持的游戏"),isOn:Binding(get:{store.prepareAfterImport},set:{store.prepareAfterImport=$0}))
-                        Text(L("文件齐全后加入准备队列；完成后由你点击“启动游戏”。可在设置中关闭自动准备。")).font(.caption).foregroundStyle(.secondary)
-                        Label(L("环境检查已通过，导入后会再次检查准备条件。"),systemImage:"checkmark.shield").font(.caption).foregroundStyle(.secondary)
+                            .help(L("文件齐全后加入准备队列；完成后由你点击“启动游戏”。可在设置中关闭自动准备。"))
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
             Divider()
-            Text(L("可稍后在设置中继续。环境检查通过后才能导入和准备游戏。"))
+            Text(L("可稍后在设置中继续。"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button(L("退出璃游")) { store.quitApplication() }

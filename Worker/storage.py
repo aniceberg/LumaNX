@@ -1,4 +1,4 @@
-"""Read-only logical file sizes for the game details; never follow library links."""
+"""Read-only disk usage for Game Details and Settings › Storage; never follow library links."""
 import os
 from pathlib import Path
 import stat
@@ -39,15 +39,65 @@ def file_bytes(c, paths):
     except (OSError,ValueError): return None
 
 
+def through_link(c, path):
+    """True for a path outside the library or reached through a symbolic link."""
+    try: relative=Path(path).relative_to(c.library)
+    except ValueError: return True
+    if '..' in relative.parts or c.library.is_symlink(): return True
+    parent=c.library
+    for part in relative.parts[:-1]:
+        parent=parent/part
+        if parent.is_symlink(): return True
+    return False
+
+
+def disk_bytes(c, paths, seen=None):
+    """Space the files occupy: allocated blocks, with each APFS clone family's
+    shared blocks counted once (``seen`` carries families across categories)."""
+    from apfs import clone_info
+    seen=set() if seen is None else seen; total=0; visited=set()
+    try:
+        for path in paths:
+            pending=[Path(path)]
+            while pending:
+                c.check();entry=pending.pop()
+                if entry in visited: continue
+                visited.add(entry)
+                try: info=entry.lstat()
+                except FileNotFoundError: continue
+                if stat.S_ISREG(info.st_mode):
+                    allocated=info.st_blocks*512 if hasattr(info,'st_blocks') else info.st_size
+                    clone=clone_info(entry)
+                    if clone is None: total+=info.st_size
+                    elif clone[1] in seen: total+=clone[0]
+                    else: seen.add(clone[1]);total+=max(allocated,clone[0])
+                elif stat.S_ISDIR(info.st_mode):
+                    with os.scandir(entry) as children:
+                        pending.extend(Path(child.path) for child in children)
+        return total
+    except (OSError,ValueError): return None
+
+
+def category_bytes(paths, seen=None):
+    class Quiet: check=staticmethod(lambda: None)
+    return disk_bytes(Quiet, [p for p in paths if not Path(p).is_symlink()], seen)
+
+
 def describe(c, game):
     game_id=game['id']
     if len(game_id)!=16 or any(ch not in '0123456789abcdefABCDEF' for ch in game_id): return {}
     source_paths=[c.library/p['path'] for p in game['packages']]
     # Include unreferenced managed files left in this game's source directory.
     source_paths.append(c.library/'sources'/game_id)
-    values=dict(managedSources=file_bytes(c,source_paths),
-                buildCache=file_bytes(c,[c.library/'cache'/game_id]),
-                gameFiles=file_bytes(c,[c.library/'games'/game_id]))
+    # Paths must stay inside the library and never pass through a link.
+    if any(through_link(c,p) for p in [*source_paths,c.library/'games'/game_id,c.library/'cache'/game_id]):
+        return {'managedSources':None,'buildCache':None,'gameFiles':None,'total':None}
+    seen=set()
+    # Runtimes first: a cache object cloned from a runtime file is then counted as free.
+    game_files=disk_bytes(c,[c.library/'games'/game_id],seen)
+    values=dict(managedSources=disk_bytes(c,source_paths,seen),
+                buildCache=disk_bytes(c,[c.library/'cache'/game_id],seen),
+                gameFiles=game_files)
     values['total']=sum(values.values()) if all(v is not None for v in values.values()) else None
     return values
 

@@ -267,7 +267,6 @@ struct NextendoLibraryStatus: View {
         }
         guard model.account != nil else { return ("Nextendo · 未登录", "person.crop.circle") }
         guard store.preferences.onlineEngineDir != nil else { return ("Nextendo · 需要联机引擎", "gearshape") }
-        if store.selected?.onlineReady == true, store.selected?.nextendoEngineUpdate != nil { return ("Nextendo · 引擎可更新", "arrow.up.circle") }
         let onlineReady = store.selected.map { $0.onlineReady == true }
             ?? store.games.contains { $0.onlineReady == true }
         return onlineReady ? ("Nextendo · 联机就绪", "checkmark.circle.fill") : ("Nextendo · 已登录", "network")
@@ -293,15 +292,13 @@ struct NextendoPanel: View {
                     .font(.subheadline.weight(.medium))
                 Spacer()
                 if model.signingIn { Button(L("取消登录"), action: model.cancel) }
-                else if model.account == nil { Button(L("登录 Nextendo")) { model.signIn(clientIDOverride: store.preferences.nextendoClientID) }.disabled(model.busy) }
+                else if model.account == nil { Button(L("登录 Nextendo")) { model.signIn(clientIDOverride: store.preferences.nextendoClientID) }.disabled(model.busy).help(L("使用你自己的 Nextendo 账户登录。")) }
                 else { Button(L("退出 Nextendo")) { Task { await model.signOut() } }.disabled(model.busy) }
             }.controlSize(.small)
             if let account = model.account {
                 let identity = account.identity?.username.map { String(format:L("已登录为 %@"),$0) } ?? L("已登录 Nextendo")
                 Label(identity, systemImage:account.hasNEXCredential ? "checkmark.circle" : "exclamationmark.triangle")
                     .font(.caption)
-            } else {
-                Text(L("使用你自己的 Nextendo 账户登录。")).font(.caption).foregroundStyle(.secondary)
             }
             if let message = model.message { Text(L(message)).font(.caption).foregroundStyle(.orange) }
             Divider()
@@ -315,13 +312,12 @@ struct NextendoPanel: View {
                         }
                     ), prompt: Text(L("正在使用 LumaNX 默认客户端 ID")))
                     .textFieldStyle(.roundedBorder)
+                    .help(L("此公开 ID 向 Nextendo 标识 LumaNX 应用。自定义 ID 将在下次登录时生效。"))
                     Button(L("使用 LumaNX 默认值")) {
                         store.preferences.nextendoClientID = nil
                         store.savePreferences()
                     }.disabled(store.preferences.nextendoClientID == nil)
                 }
-                Text(L("此公开 ID 向 Nextendo 标识 LumaNX 应用。自定义 ID 将在下次登录时生效。"))
-                    .font(.caption).foregroundStyle(.secondary)
             }.controlSize(.small).disabled(model.busy)
             Divider()
             HStack {
@@ -333,9 +329,8 @@ struct NextendoPanel: View {
                 Spacer()
                 Button(L("选择联机引擎…"), action: store.chooseOnlineEngine)
                 Button(L("准备联机引擎"), action: store.prepareOnlineEngine).disabled(!store.canManageToolchain || store.preferences.onlineEngineDir == nil)
+                    .help(L(store.canManageToolchain ? "联机版本使用独立引擎与运行文件，但与离线版本共用存档；每次准备前会自动备份。" : "请先退出游戏或等待当前任务结束，再准备联机引擎。"))
             }.controlSize(.small)
-            if !store.canManageToolchain { Text(L("请先退出游戏或等待当前任务结束，再准备联机引擎。")).font(.caption).foregroundStyle(.orange) }
-            Text(L("联机版本使用独立引擎与运行文件，但与离线版本共用存档；每次准备前会自动备份。")).font(.caption).foregroundStyle(.secondary)
         }.task { await model.reload() }
     }
 }

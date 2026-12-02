@@ -18,11 +18,8 @@ struct TaskProgressView: View {
     }
     @ViewBuilder private var progressContent: some View {
         if task.state == "paused" {
-            VStack(alignment:.leading,spacing:6) {
-                Label(L("任务已暂停，点击继续任务以恢复。"),systemImage:"pause.circle")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let fraction=task.progressFraction {ProgressView(value:fraction).tint(.secondary)}
-            }
+            // The task's state badge and Resume button sit beside this; only the bar is needed.
+            if let fraction=task.progressFraction {ProgressView(value:fraction).tint(.secondary)}
         } else if !(task.milestones ?? []).isEmpty,task.milestone != nil {
             MilestoneProgressView(task:task,compact:compact)
         } else {standard}
@@ -76,7 +73,7 @@ struct ActiveTaskBanner: View {
             }
             ForEach(Array(store.activeTasks.prefix(2))) {task in
                 VStack(alignment:.leading,spacing:4) {
-                    HStack {Text(task.title).font(.caption.bold());Text(L(task.stage ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)}
+                    HStack {Text(task.title).font(.caption.bold());Text(task.state == "paused" ? task.stateName : L(task.stage ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)}
                     TaskProgressView(task:task,compact:true)
                 }
             }

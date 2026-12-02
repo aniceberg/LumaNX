@@ -115,7 +115,6 @@ struct GameRecoveryView: View {
                         }
                         GlassPanel {
                             CompactDisclosure(title:"运行版本",subtitle:report.map{"\($0.releases.count) 个版本"} ?? "",symbol:"shippingbox") {
-                                Text(L("切换运行版本前会自动备份存档。切换不会自动恢复旧存档；旧版本可能无法读取新版本存档。")).font(.caption).foregroundStyle(.secondary)
                                 if let report {
                                     if report.releases.isEmpty { Text(L("尚无已准备的运行版本。")).font(.callout).foregroundStyle(.secondary) }
                                     ForEach(report.releases) { release in
@@ -127,7 +126,8 @@ struct GameRecoveryView: View {
                                                 }
                                                 Spacer()
                                                 if release.current { StatusPill(title:"当前运行版本") }
-                                                else { Button(L("切换到此版本…")) { activate = release }.controlSize(.small).disabled(busy || loading) }
+                                                else { Button(L("切换到此版本…")) { activate = release }.controlSize(.small).disabled(busy || loading)
+                                                    .help(L("旧版本可能无法读取新版本存档。")) }
                                             }
                                             CompactDisclosure(title:"构建信息",symbol:"hammer") {
                                                 Text(L("引擎标识：") + release.engine).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)

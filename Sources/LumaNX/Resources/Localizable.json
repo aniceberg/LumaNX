@@ -172,10 +172,6 @@
     "en": "Invert"
   },
   {
-    "source": "默认按 Switch 物理位置映射；单玩家。断开手柄立即清空该设备输入。",
-    "en": "Defaults follow the Switch physical layout. One player supported. Disconnecting a controller clears its inputs immediately."
-  },
-  {
     "source": "开始输入测试",
     "en": "Start input test"
   },
@@ -476,10 +472,6 @@
     "en": "Wait for the game, preparation queue, and toolchain tasks to finish before managing components."
   },
   {
-    "source": "请先安装完整 Xcode 并通过环境检查。",
-    "en": "Install the full Xcode app and pass the environment check first."
-  },
-  {
     "source": "未检测到可卸载的 Metal 组件，或当前 Xcode 不支持卸载。",
     "en": "No removable Metal component was found, or this Xcode version does not support removal."
   },
@@ -504,20 +496,8 @@
     "en": "Imported"
   },
   {
-    "source": "添加 NSP 文件或扫描文件夹",
-    "en": "Add NSP files or scan folders"
-  },
-  {
     "source": "导入完成，源文件保持原样。",
     "en": "Import completed. Original files are unchanged."
-  },
-  {
-    "source": "游戏已导入，请完成工具链检查后准备运行文件。",
-    "en": "Games imported. Finish the toolchain check before preparing them."
-  },
-  {
-    "source": "导入完成，文件齐全的游戏已加入准备队列；完成后可启动。",
-    "en": "Import completed. Games with all required files are queued for preparation; launch them when ready."
   },
   {
     "source": "尚未导入 prod.keys",
@@ -556,10 +536,6 @@
     "en": "LumaNX-Diagnostics.zip"
   },
   {
-    "source": "映射已保存，下次启动游戏时生效，无需重新编译。",
-    "en": "Mapping saved. Changes apply on the next game launch without rebuilding."
-  },
-  {
     "source": "游戏库",
     "en": "Library"
   },
@@ -570,10 +546,6 @@
   {
     "source": "设置",
     "en": "Settings"
-  },
-  {
-    "source": "任务进行中",
-    "en": "Task in progress"
   },
   {
     "source": "本地运行",
@@ -644,14 +616,6 @@
     "en": "Could not finish the update. Try again later."
   },
   {
-    "source": "游戏与密钥由玩家自行导入",
-    "en": "Import your own games and keys"
-  },
-  {
-    "source": "先检查环境、选择游戏库并导入 prod.keys，再添加 NSP（⌘O）",
-    "en": "Set up the environment, choose a library, and import prod.keys before adding NSP files (⌘O)"
-  },
-  {
     "source": "输入映射",
     "en": "Input mapping"
   },
@@ -704,18 +668,6 @@
     "en": "Add your first adventure"
   },
   {
-    "source": "先检查系统、Xcode 与 Metal 组件，\n再选择游戏库、导入密钥和游戏。",
-    "en": "Check macOS, Xcode, and Metal first.\nThen choose a library and import keys and games."
-  },
-  {
-    "source": "密钥已就绪，添加支持版本的 NSP。\n文件齐全后自动准备，完成后点击启动。",
-    "en": "Keys are ready. Add supported NSP versions.\nGames prepare automatically; launch them when ready."
-  },
-  {
-    "source": "先选择游戏库并导入 prod.keys，\n再添加游戏、准备运行文件。",
-    "en": "Choose a library and import prod.keys first.\nThen add games and prepare their runtime files."
-  },
-  {
     "source": "游戏、密钥与固件均需自行提供",
     "en": "Provide your own games, keys, and firmware"
   },
@@ -742,18 +694,6 @@
   {
     "source": "启动",
     "en": "Launch"
-  },
-  {
-    "source": "先导入 prod.keys，才能读取和添加游戏。",
-    "en": "Import prod.keys before reading and adding games."
-  },
-  {
-    "source": "先完成环境检查和安装，再导入玩家内容。",
-    "en": "Check and install the environment before importing player content."
-  },
-  {
-    "source": "继续设置",
-    "en": "Continue setup"
   },
   {
     "source": "新增内容或引擎更新尚未准备；启动将使用上次成功版本。",
@@ -864,14 +804,6 @@
     "en": "Clear build cache…"
   },
   {
-    "source": "删除托管 NSP 副本…",
-    "en": "Delete managed NSP copies…"
-  },
-  {
-    "source": "删除托管 NSP 副本？",
-    "en": "Delete managed NSP copies?"
-  },
-  {
     "source": "清理构建缓存？",
     "en": "Clear build cache?"
   },
@@ -884,24 +816,8 @@
     "en": "Confirm cleanup"
   },
   {
-    "source": "仅处理托管副本；原始文件、存档和上次成功的运行版本保留。",
-    "en": "Only managed copies are affected. Original files, saves, and the last successful runtime version are kept."
-  },
-  {
-    "source": "准备队列串行执行；准备游戏时可以继续导入文件和修改映射。",
-    "en": "Preparation tasks run one at a time. You can still import files and edit mappings during preparation."
-  },
-  {
     "source": "暂无任务",
     "en": "No tasks yet"
-  },
-  {
-    "source": "导入后，文件齐全的游戏会自动加入准备队列；也可在详情中手动准备。",
-    "en": "Imported games with all required files are queued automatically. You can also prepare them from game details."
-  },
-  {
-    "source": "排队 {0}：{1}",
-    "en": "Queue {0}: {1}"
   },
   {
     "source": "移出队列",
@@ -910,10 +826,6 @@
   {
     "source": "整体阶段 {0}/{1}",
     "en": "Overall stage {0}/{1}"
-  },
-  {
-    "source": "预计剩余 {0} 秒",
-    "en": "About {0} seconds remaining"
   },
   {
     "source": "处理中，总量暂不可确定",
@@ -940,10 +852,6 @@
     "en": "Library & player data"
   },
   {
-    "source": "存储位置",
-    "en": "Storage location"
-  },
-  {
     "source": "未选择",
     "en": "Not selected"
   },
@@ -960,16 +868,12 @@
     "en": "Import prod.keys…"
   },
   {
-    "source": "先准备环境，再选择游戏库、导入密钥和游戏。密钥通常只需导入一次，可供多款游戏共用；仅保存在本机私有目录，不随诊断包导出。",
-    "en": "Set up the environment, choose a library, then import keys and games. Usually one key import serves multiple games. Keys stay in private local storage and are excluded from diagnostics."
-  },
-  {
     "source": "重新准备成功后删除旧构建",
     "en": "Remove old builds after a successful rebuild"
   },
   {
     "source": "仅删除被本次重新准备替换的运行版本。若要保留旧版本以便回退，请关闭此选项。",
-    "en": "Remove older local builds from the slot just rebuilt. Turn this off to keep versions for rollback."
+    "en": "Only removes runtimes replaced by this rebuild. Turn this off to keep older versions for rollback."
   },
   {
     "source": "新版本已安装，但未能清理所有旧构建。",
@@ -984,24 +888,8 @@
     "en": "Automatically prepare supported games after import"
   },
   {
-    "source": "仅将本体、所需更新及构建标识均匹配的游戏加入队列。准备完成后由你点击启动。",
-    "en": "Only games with matching base files, required updates, and build IDs are queued. Click Launch when preparation finishes."
-  },
-  {
     "source": "Apple 工具链",
     "en": "Apple toolchain"
-  },
-  {
-    "source": "Xcode Developer 目录",
-    "en": "Xcode Developer directory"
-  },
-  {
-    "source": "首次安装需完整 Xcode。打开 Xcode 并完成许可及初始组件安装，再安装 Metal 编译组件。",
-    "en": "The full Xcode app is required. Open it and complete license acceptance and initial component setup, then install the Metal compiler."
-  },
-  {
-    "source": "控制与诊断",
-    "en": "Controls & diagnostics"
   },
   {
     "source": "导出诊断包…",
@@ -1022,14 +910,6 @@
   {
     "source": "开发版本",
     "en": "Development build"
-  },
-  {
-    "source": "LumaNX 是 nxnative 的第三方图形界面，支持 Switch 游戏准备、macOS 启动及 iPhone / iPad 未签名 IPA 导出。与 Nintendo 无隶属或认可关系。",
-    "en": "LumaNX is a third-party GUI for nxnative. Prepare Switch games, launch on macOS, and export unsigned iPhone / iPad IPAs. Not affiliated with or endorsed by Nintendo."
-  },
-  {
-    "source": "上游 nxnative",
-    "en": "Upstream nxnative"
   },
   {
     "source": "开源许可与版权说明",
@@ -1064,30 +944,6 @@
     "en": "Uninstall component"
   },
   {
-    "source": "这是 Xcode 管理的共享组件，卸载也会影响其他使用它的项目。卸载后无法准备或重新编译游戏，可随时重新安装。游戏文件、密钥和存档会保留。",
-    "en": "This shared component is managed by Xcode. Removing it also affects other projects that use it. You will need to reinstall it to prepare or rebuild games. Games, keys, and saves are kept."
-  },
-  {
-    "source": "先准备 Mac 运行环境。需要 Apple Silicon、macOS 26 或更新系统、完整 Xcode 和 Metal 编译组件。检查通过后再导入玩家内容。",
-    "en": "Set up your Mac first: Apple Silicon, macOS 26 or later, the full Xcode app, and the Metal compiler are required. Import player content after the checks pass."
-  },
-  {
-    "source": "正在检查运行环境…",
-    "en": "Checking the environment…"
-  },
-  {
-    "source": "缺少环境时，按以下顺序安装：",
-    "en": "If components are missing, install them in this order:"
-  },
-  {
-    "source": "1. 获取完整 Xcode，打开一次，完成许可与初始组件安装。\n2. 在下方填写 Xcode 的 Developer 目录并重新检查。\n3. 缺少 Metal 时点击安装；其余构建依赖已随应用提供。",
-    "en": "1. Get the full Xcode app, open it, and complete license acceptance and initial setup.\n2. Enter its Developer directory below and check again.\n3. Install Metal if missing. Other build dependencies are bundled with this app."
-  },
-  {
-    "source": "环境已就绪，可以继续选择游戏库。",
-    "en": "Environment ready. Continue to choose a game library."
-  },
-  {
     "source": "检查并安装环境",
     "en": "Check & install environment"
   },
@@ -1108,10 +964,6 @@
     "en": "Set up the environment, then import keys and games."
   },
   {
-    "source": "游戏文件会复制到此位置，支持外置硬盘。请为大型游戏预留充足空间。璃游不附带游戏、密钥或固件，所有内容均由玩家自行导入。",
-    "en": "Game files are copied here. External drives are supported; allow enough space for large games. LumaNX includes no games, keys, or firmware. Import your own content."
-  },
-  {
     "source": "选择游戏库文件夹…",
     "en": "Choose library folder…"
   },
@@ -1120,32 +972,12 @@
     "en": "Nothing selected yet"
   },
   {
-    "source": "先导入 prod.keys，应用才能读取游戏内容。通常只需导入一次，多款游戏可共用这份密钥集合。",
-    "en": "Import prod.keys so the app can read your games. Usually one import provides a key set shared by multiple games."
-  },
-  {
-    "source": "正在检查并导入密钥…",
-    "en": "Checking and importing keys…"
-  },
-  {
     "source": "导入时检查格式，首次读取游戏时验证解密能力。密钥仅保存在本机私有目录，源文件保持原样。",
     "en": "The format is checked on import; decryption is verified when reading a game. Keys stay in private local storage. Your original file is unchanged."
   },
   {
-    "source": "密钥已就绪，可以添加游戏",
-    "en": "Keys ready. You can add games."
-  },
-  {
-    "source": "选择支持版本的 NSP 本体、更新及可选 DLC，或扫描所在文件夹。导入时会验证密钥和文件内容，缺少版本会明确提示。",
-    "en": "Choose a supported base NSP, required updates, and optional DLC, or scan their folder. Keys and file contents are verified on import. Missing versions are listed explicitly."
-  },
-  {
     "source": "文件齐全后加入准备队列；完成后由你点击“启动游戏”。可在设置中关闭自动准备。",
     "en": "Games with complete files enter the preparation queue. Click “Launch game” when ready. You can disable automatic preparation in Settings."
-  },
-  {
-    "source": "环境检查已通过，导入后会再次检查准备条件。",
-    "en": "Environment checks passed. Preparation requirements are checked again after import."
   },
   {
     "source": "上一步",
@@ -1198,10 +1030,6 @@
   {
     "source": "编译 Mac 主程序",
     "en": "Build Mac host"
-  },
-  {
-    "source": "检测到仅输入前端更新，迁移已有阶段后逐项验证；主程序重新编译。",
-    "en": "Only the input frontend changed. Existing stages will be migrated and validated; the host will be rebuilt."
   },
   {
     "source": "Metal 工具链不可用，无法创建一致的着色器链。",
@@ -1444,10 +1272,6 @@
     "en": "Build components"
   },
   {
-    "source": "NSP 读取、Python、着色器转换组件由应用管理",
-    "en": "NSP reader, Python, and shader converters are managed by the app"
-  },
-  {
     "source": "导入玩家密钥",
     "en": "Import player keys"
   },
@@ -1458,14 +1282,6 @@
   {
     "source": "格式检查通过；首次读取 NSP 时验证解密能力",
     "en": "Format verified; decryption will be checked when reading the first NSP"
-  },
-  {
-    "source": "无法解密或验证 NSP 元数据，请检查密钥是否正确、文件是否完整。",
-    "en": "Unable to decrypt or validate NSP metadata. Check the keys and file integrity."
-  },
-  {
-    "source": "无法识别 NSP 元数据，请检查密钥、文件完整性和文件类型。",
-    "en": "Unable to identify NSP metadata. Check the keys, file integrity, and file type."
   },
   {
     "source": "此游戏尚无原生适配配置",
@@ -1486,18 +1302,6 @@
   {
     "source": "请先导入玩家自己的 prod.keys。",
     "en": "Import your own prod.keys first."
-  },
-  {
-    "source": "首版只接受 NSP 文件或包含 NSP 的文件夹。",
-    "en": "Only NSP files or folders containing NSPs are supported."
-  },
-  {
-    "source": "所选位置没有 NSP 文件。",
-    "en": "No NSP files were found at the selected location."
-  },
-  {
-    "source": "读取 NSP 元数据（{0}/{1}）",
-    "en": "Read NSP metadata ({0}/{1})"
   },
   {
     "source": "无效的游戏标识。",
@@ -1546,14 +1350,6 @@
   {
     "source": "游戏库磁盘已断开或位置发生变化，请重新连接后重试。",
     "en": "The library drive is disconnected or its location changed. Reconnect it and retry."
-  },
-  {
-    "source": "应用缺少 NSP 读取组件，请重新安装完整版本。",
-    "en": "The NSP reader is missing. Reinstall the full app."
-  },
-  {
-    "source": "组件 {0} 运行失败（{1}）。详细信息见任务日志。",
-    "en": "Component {0} failed ({1}). See the task log for details."
   },
   {
     "source": "工具链正在使用中，请等待游戏运行、准备或组件管理任务结束后重试。",
@@ -1634,10 +1430,6 @@
   {
     "source": "简体中文",
     "en": "Simplified Chinese"
-  },
-  {
-    "source": "界面语言立即生效；系统文件对话框的内置按钮跟随 macOS 语言。",
-    "en": "Interface changes apply immediately. Built-in buttons in system file dialogs follow the macOS language."
   },
   {
     "source": "游戏构建与打包",
@@ -1772,18 +1564,6 @@
     "en": "Check whether the system can create a Metal device"
   },
   {
-    "source": "检查翻译器能否启动，且与固定引擎源码一致",
-    "en": "Check that the translator starts and matches the pinned engine source"
-  },
-  {
-    "source": "检查许可及首次启动组件是否就绪",
-    "en": "Check that the license and first-launch components are ready"
-  },
-  {
-    "source": "检查读取程序与 LibHac 能否加载（不读取游戏或密钥）",
-    "en": "Check that the reader and LibHac load, without reading games or keys"
-  },
-  {
     "source": "游戏库存储权限",
     "en": "Library storage permissions"
   },
@@ -1826,10 +1606,6 @@
   {
     "source": "运行与构建环境",
     "en": "Runtime and build environment"
-  },
-  {
-    "source": "准备游戏需要完整工具链；启动已准备好的游戏只需要标有“启动”的项目。首次安装请先完成全部检查。",
-    "en": "Preparing games requires the full toolchain. Prepared games only need items marked for launching. Complete all checks during initial setup."
   },
   {
     "source": "Mac 与图形",
@@ -1902,10 +1678,6 @@
   {
     "source": "1. 获取完整 Xcode，打开一次，完成许可与初始组件安装。\n2. 选择 Xcode.app 并重新检查，缺少 Metal 时点击安装。\n3. 展开每项“安装与修复方法”查看具体步骤，全部通过后继续。",
     "en": "1. Install the full Xcode app, open it once, accept its license and finish initial component installation.\n2. Select Xcode.app and check again. Install Metal if it is missing.\n3. Expand Installation and repair for each item. Continue after all checks pass."
-  },
-  {
-    "source": "Python、Python 扩展、.NET、NSP 读取器和着色器转换工具均随应用提供，并检查实际运行能力。无需另装系统 Python 或 Homebrew；内置组件缺失或损坏时请重装完整应用。",
-    "en": "Python, Python extensions, .NET, the NSP reader and shader tools are bundled and tested for actual operation. Separate system Python or Homebrew installations are not required. Reinstall the full app if a bundled component is missing or damaged."
   },
   {
     "source": "内置 Python 缺失或不可执行，请重新安装完整应用。",
@@ -2004,14 +1776,6 @@
     "en": "Set up later"
   },
   {
-    "source": "可稍后在设置中继续。环境检查通过后才能导入和准备游戏。",
-    "en": "Resume setup in Settings at any time. Environment checks must pass before importing or preparing games."
-  },
-  {
-    "source": "Python、Python 扩展、.NET 运行时、SPIRV-Cross 和 Zstandard 随应用提供。nxnative 及其读取器、翻译器不内置；首次准备引擎工具还需要 .NET 10 SDK，安装方法见环境说明。",
-    "en": "Python, its extensions, the .NET runtime, SPIRV-Cross and Zstandard are bundled. nxnative, its reader and translator are external. Preparing engine tools for the first time also requires the .NET 10 SDK; see the environment guide."
-  },
-  {
     "source": "nxnative 目录",
     "en": "nxnative directory"
   },
@@ -2036,14 +1800,6 @@
     "en": "Engine sources changed while copying. Prepare the tools again."
   },
   {
-    "source": "外部 nxnative",
-    "en": "External nxnative"
-  },
-  {
-    "source": "外部 nxnative 引擎",
-    "en": "External nxnative engine"
-  },
-  {
     "source": "外部引擎",
     "en": "External engine"
   },
@@ -2052,20 +1808,8 @@
     "en": "External engine tools are not ready or the sources changed. Click Prepare engine tools."
   },
   {
-    "source": "外部引擎工具已就绪。",
-    "en": "External engine tools are ready."
-  },
-  {
     "source": "外部引擎工具缓存不完整，请重新准备引擎工具。",
     "en": "The external engine tool cache is incomplete. Prepare engine tools again."
-  },
-  {
-    "source": "外部引擎或其私有工具缓存的当前位置。",
-    "en": "Current location of the external engine or its private tool cache."
-  },
-  {
-    "source": "外部引擎读取工具已就绪",
-    "en": "External engine reader is ready"
   },
   {
     "source": "尚未检测到 .NET 10 SDK",
@@ -2074,14 +1818,6 @@
   {
     "source": "尚未选择 nxnative 目录，请先在环境设置中指定。",
     "en": "No nxnative directory is selected. Choose it in environment settings first."
-  },
-  {
-    "source": "已验证外部 nxnative 目录及构建接口",
-    "en": "External nxnative directory and build interfaces verified"
-  },
-  {
-    "source": "应用不附带或下载 nxnative。请自行下载并解压完整源码，再选择包含 dm 和 scripts 的根目录。原目录保持不变，构建使用私有副本。",
-    "en": "LumaNX does not bundle or download nxnative. Obtain and extract its complete sources yourself, then select the root containing dm and scripts. Builds use private copies and leave your directory unchanged."
   },
   {
     "source": "引擎目录包含指向外部的符号链接，请选择完整的本地源码副本。",
@@ -2096,10 +1832,6 @@
     "en": "Required engine reader build outputs are missing."
   },
   {
-    "source": "当前引擎未声明 DM_INPUT_CONFIG 支持。映射可保存，但游戏将使用引擎自己的默认操作；选择支持该接口的引擎并重新准备后才会应用。",
-    "en": "This engine does not declare DM_INPUT_CONFIG support. Mappings can be saved, but games use the engine defaults. Select an engine with this interface and prepare the game again to apply mappings."
-  },
-  {
     "source": "所选 nxnative 的 Metal 工具链接口不兼容。",
     "en": "The selected nxnative Metal toolchain interface is incompatible."
   },
@@ -2112,26 +1844,6 @@
     "en": "The selected nxnative build interfaces or profiles are incompatible. See the environment guide and select complete compatible sources."
   },
   {
-    "source": "检查外部引擎翻译器与所选源码是否一致",
-    "en": "Check that the external engine translator matches the selected sources"
-  },
-  {
-    "source": "编译外部引擎读取工具",
-    "en": "Compile external engine reader"
-  },
-  {
-    "source": "请先准备外部引擎工具",
-    "en": "Prepare external engine tools first"
-  },
-  {
-    "source": "请自行获取并解压完整 nxnative 源码，然后选择包含 dm 和 scripts 的根目录。璃游不附带、不下载引擎，也不修改所选源码。",
-    "en": "Obtain and extract complete nxnative sources yourself, then select the root containing dm and scripts. LumaNX neither bundles nor downloads the engine and leaves your sources unchanged."
-  },
-  {
-    "source": "运行引擎由玩家自行提供。",
-    "en": "Players provide their own runtime engine."
-  },
-  {
     "source": "选择 nxnative 源码根目录",
     "en": "Choose the nxnative source root"
   },
@@ -2140,20 +1852,12 @@
     "en": "Choose nxnative directory…"
   },
   {
-    "source": "选择有效的 nxnative 目录后，点击“准备引擎工具”。首次需要 .NET 10 SDK，并可能从 NuGet 恢复项目依赖。编译产物保存在应用私有缓存，原目录保持不变。",
-    "en": "Choose a valid nxnative directory, then click Prepare engine tools. The first build needs the .NET 10 SDK and may restore project dependencies from NuGet. Outputs stay in the private app cache; your directory is unchanged."
-  },
-  {
     "source": "首次准备工具时需要",
     "en": "Initial tool preparation only"
   },
   {
     "source": "首次准备引擎读取工具需要 Microsoft .NET 10 SDK（macOS Arm64），只有运行时不够。安装官方 SDK 后重新检查；已有完整工具缓存时不再需要 SDK。安装方法见环境安装说明。",
     "en": "Preparing the engine reader for the first time requires the Microsoft .NET 10 SDK for macOS Arm64, not just a runtime. Install the official SDK and check again. A complete cached reader no longer needs the SDK. See the environment installation guide."
-  },
-  {
-    "source": "验证外部 nxnative",
-    "en": "Validate external nxnative"
   },
   {
     "source": "安装其他环境",
@@ -2242,14 +1946,6 @@
   {
     "source": "跟随默认（{0}）",
     "en": "Use default ({0})"
-  },
-  {
-    "source": "下次启动生效，无需重新准备。所选语言需游戏自身支持。",
-    "en": "Applies on the next launch without preparing again. The game must support the selected language."
-  },
-  {
-    "source": "与界面语言独立；可在游戏详情中单独设置启动语言。下次启动生效，无需重新准备或导入固件。所选语言需游戏自身支持。",
-    "en": "Independent of the interface language. Override it in game details. Applies on the next launch without preparing again or importing firmware. The game must support the selected language."
   },
   {
     "source": "游戏语言代码无效，请在游戏详情中重新选择启动语言。",
@@ -2480,18 +2176,6 @@
     "en": "Verify game source files"
   },
   {
-    "source": "扫描 NSP 文件",
-    "en": "Scan NSP files"
-  },
-  {
-    "source": "跳过重复内容",
-    "en": "Skip duplicate content"
-  },
-  {
-    "source": "复制 NSP 到游戏库",
-    "en": "Copy NSP to library"
-  },
-  {
     "source": "校验托管副本",
     "en": "Verify managed copy"
   },
@@ -2506,10 +2190,6 @@
   {
     "source": "清理构建缓存",
     "en": "Clean build cache"
-  },
-  {
-    "source": "删除托管 NSP 副本",
-    "en": "Delete managed NSP copies"
   },
   {
     "source": "收集诊断日志",
@@ -2592,10 +2272,6 @@
     "en": "Merge"
   },
   {
-    "source": "选择 SAK-Mac 后端目录",
-    "en": "Choose a SAK-Mac backend directory"
-  },
-  {
     "source": "导入自己的转换密钥 prod.keys",
     "en": "Import your own conversion prod.keys"
   },
@@ -2620,10 +2296,6 @@
     "en": "Conversion complete. View the results or import the generated NSP files from the task."
   },
   {
-    "source": "转换 NSP / XCI，压缩或解压 NSZ / XCZ，也可合并同一游戏的本体、更新和 DLC。",
-    "en": "Convert NSP / XCI, compress or decompress NSZ / XCZ, or merge a game's base, updates and DLC."
-  },
-  {
     "source": "转换操作",
     "en": "Operation"
   },
@@ -2638,10 +2310,6 @@
   {
     "source": "共 {0} 个文件",
     "en": "Files: {0}"
-  },
-  {
-    "source": "拖入文件，或点击添加文件。原始文件不会被修改。",
-    "en": "Drop files here or add them. Original files will not be modified."
   },
   {
     "source": "移除文件",
@@ -2660,56 +2328,12 @@
     "en": "Verify after compression"
   },
   {
-    "source": "一次选择同一游戏的文件；同一内容有多个版本时由后端保留最新版本。",
-    "en": "Select files for one game. The backend keeps the latest version of duplicate content."
-  },
-  {
-    "source": "输出文件夹…",
-    "en": "Output folder…"
-  },
-  {
-    "source": "结果写入新的独立文件夹，不覆盖已有输出；转换成功不代表游戏可运行。",
-    "en": "Results go into a new folder without replacing existing output. Successful conversion does not guarantee a playable game."
-  },
-  {
     "source": "开始转换",
     "en": "Start conversion"
   },
   {
-    "source": "转换调度参考 SAK-Mac；实际处理使用你选择的本地 NSC_BUILDER / nsz 后端。",
-    "en": "Conversion orchestration is adapted from SAK-Mac. Processing uses your selected local NSC_BUILDER / nsz backend."
-  },
-  {
     "source": "转换工具",
     "en": "Conversion tools"
-  },
-  {
-    "source": "复用 SAK-Mac 已安装的后端，默认自动识别本机位置；也可选择其他安装目录。无需 Xcode 或 nxnative 即可转换。",
-    "en": "Use an installed SAK-Mac backend, detected at its default location, or choose another installation. Conversion does not require Xcode or nxnative."
-  },
-  {
-    "source": "格式转换就绪",
-    "en": "Format conversion ready"
-  },
-  {
-    "source": "格式转换后端未就绪",
-    "en": "Format conversion backend unavailable"
-  },
-  {
-    "source": "压缩解压就绪",
-    "en": "Compression ready"
-  },
-  {
-    "source": "压缩解压后端未就绪",
-    "en": "Compression backend unavailable"
-  },
-  {
-    "source": "选择后端…",
-    "en": "Choose backend…"
-  },
-  {
-    "source": "获取 SAK-Mac",
-    "en": "Get SAK-Mac"
   },
   {
     "source": "尚未准备转换密钥",
@@ -2774,10 +2398,6 @@
   {
     "source": "转换后端不可用。",
     "en": "The conversion backend is unavailable."
-  },
-  {
-    "source": "在 SAK-Mac 中安装后端，再在文件转换页面选择其本地后端目录。",
-    "en": "Install the backend in SAK-Mac, then select its local directory on the conversion page."
   },
   {
     "source": "转换密钥不可用。",
@@ -2904,18 +2524,6 @@
     "en": "Import your own correct, complete prod.keys again and check that the keys match the input version."
   },
   {
-    "source": "SAK-Mac 转换后端与依赖已内置，无需额外安装 Python、Xcode 或 nxnative。导入自己的密钥后即可转换。",
-    "en": "SAK-Mac conversion tools and dependencies are included. Import your own keys to convert files without installing Python, Xcode or nxnative."
-  },
-  {
-    "source": "SAK-Mac 项目",
-    "en": "SAK-Mac project"
-  },
-  {
-    "source": "转换功能参考 SAK-Mac，内置 NSC_BUILDER / nsz；第三方来源与许可可在设置中查看。",
-    "en": "Conversion is adapted from SAK-Mac with bundled NSC_BUILDER / nsz. View third-party sources and licenses in Settings."
-  },
-  {
     "source": "重新安装完整的 LumaNX 应用，内置转换组件缺失或损坏。",
     "en": "Reinstall the complete LumaNX app. Bundled conversion components are missing or damaged."
   },
@@ -3032,20 +2640,8 @@
     "en": "Add game files or scan a folder"
   },
   {
-    "source": "先检查环境、选择游戏库并导入 prod.keys，再添加游戏（⌘O）",
-    "en": "Check the environment, choose a library and import prod.keys, then add games (⌘O)"
-  },
-  {
-    "source": "添加 NSP、XCI、NSZ 或 XCZ 游戏文件。\n压缩文件自动解压，文件齐全后自动准备。",
-    "en": "Add NSP, XCI, NSZ or XCZ game files.\nDecompress archives and prepare automatically when all files are available."
-  },
-  {
     "source": "扫描游戏文件",
     "en": "Scan game files"
-  },
-  {
-    "source": "请选择 NSP、XCI、NSZ、XCZ 文件或包含这些文件的文件夹。",
-    "en": "Choose NSP, XCI, NSZ or XCZ files, or a folder containing them."
   },
   {
     "source": "所选位置没有支持的游戏文件。",
@@ -3126,10 +2722,6 @@
   {
     "source": "切换运行版本",
     "en": "Switch runtime version"
-  },
-  {
-    "source": "切换运行版本前会自动备份存档。切换不会自动恢复旧存档；旧版本可能无法读取新版本存档。",
-    "en": "Saves are backed up before switching runtime versions. Older saves are not restored automatically; an older version may not read newer saves."
   },
   {
     "source": "切换运行版本？",
@@ -3288,20 +2880,8 @@
     "en": "Switch back to the task’s game library before retrying."
   },
   {
-    "source": "已移除该游戏的内容登记；其他游戏仍在使用的共享文件已保留。",
-    "en": "This game’s content registrations were removed. Shared files used by other games were kept."
-  },
-  {
-    "source": "仅处理托管副本；原始文件、存档和上次成功的运行版本保留。其他游戏仍在引用的共享文件会保留。",
-    "en": "Only managed copies are affected. Original files, saves, and the last successful runtime version are kept. Shared files referenced by other games are kept."
-  },
-  {
     "source": "nxnative 随应用内置。组件缺失或校验失败时，请重新安装完整璃游；游戏构建使用私有副本。",
     "en": "nxnative is bundled with the app. Reinstall the complete app if components are missing or invalid; games build from private snapshots."
-  },
-  {
-    "source": "点击“准备引擎工具”，将内置引擎与读取器复制到私有缓存。源码开发时首次编译读取器需要 .NET 10 SDK。",
-    "en": "Choose Prepare engine tools to copy the bundled engine and reader into a private cache. Building the reader from source requires the .NET 10 SDK."
   },
   {
     "source": "验证 nxnative",
@@ -3328,10 +2908,6 @@
     "en": "Engine reader ready"
   },
   {
-    "source": "请先准备引擎工具",
-    "en": "Prepare the engine tools first"
-  },
-  {
     "source": "检查引擎翻译器与源码是否一致",
     "en": "Check the engine translator against its source"
   },
@@ -3348,32 +2924,12 @@
     "en": "Current location of the bundled engine or its private tool cache."
   },
   {
-    "source": "内置 nxnative 引擎",
-    "en": "Bundled nxnative engine"
-  },
-  {
-    "source": "引擎随应用提供，无需单独下载。Switch Pro、Xbox 与 PS 手柄自动识别，无需配置按键映射。引擎更新随新版应用发布。",
-    "en": "The engine is included. Switch Pro, Xbox and PS controllers are detected automatically without manual bindings. Engine updates ship with new app versions."
-  },
-  {
     "source": "原生手柄：Switch Pro A / Xbox A / PS 叉键 → 游戏 A，无需配置。",
     "en": "Native controllers: Switch Pro A / Xbox A / PS cross → game A, with no configuration."
   },
   {
-    "source": "Python、Python 扩展、.NET 运行时、SPIRV-Cross、Zstandard 与 nxnative 随应用提供。首次准备工具无需单独下载引擎或安装 .NET SDK。",
-    "en": "Python, extensions, .NET runtime, SPIRV-Cross, Zstandard and nxnative are included. Initial tool preparation needs no separate engine download or .NET SDK."
-  },
-  {
     "source": "当前引擎未声明 DM_INPUT_CONFIG 支持。自定义映射仅保存，键鼠使用引擎默认操作；原生手柄自动识别不受影响。",
     "en": "This engine does not declare DM_INPUT_CONFIG support. Custom bindings are saved only; keyboard and mouse use engine defaults. Automatic native controller support is independent."
-  },
-  {
-    "source": "游戏引擎在运行时崩溃。",
-    "en": "The game engine crashed during execution."
-  },
-  {
-    "source": "保留游戏版本、崩溃位置和日志，核对该版本的引擎修复后重试；无需重新导入游戏或删除存档。",
-    "en": "Keep the game version, crash location and log. Check engine fixes for this build before retrying; there is no need to reimport the game or delete saves."
   },
   {
     "source": "进行中 {0}",
@@ -3396,60 +2952,16 @@
     "en": "Task details"
   },
   {
-    "source": "阶段与构建信息",
-    "en": "Stages and build information"
-  },
-  {
-    "source": "处理记录",
-    "en": "Processing record"
-  },
-  {
-    "source": "按你的习惯，准备下一次启动。",
-    "en": "Make your next launch feel at home."
-  },
-  {
-    "source": "语言说明",
-    "en": "Language details"
-  },
-  {
-    "source": "存储与导入说明",
-    "en": "Storage and import details"
-  },
-  {
-    "source": "环境详情与工具",
-    "en": "Environment details and tools"
-  },
-  {
     "source": "{0} 项检查待处理",
     "en": "Checks needing attention: {0}"
-  },
-  {
-    "source": "Xcode 与 Metal 工具",
-    "en": "Xcode and Metal tools"
-  },
-  {
-    "source": "转换、压缩与合并，在一处完成。",
-    "en": "Convert, compress and merge in one place."
   },
   {
     "source": "待转换文件",
     "en": "Files to convert"
   },
   {
-    "source": "输出位置与说明",
-    "en": "Output location and details"
-  },
-  {
     "source": "最近转换",
     "en": "Recent conversion"
-  },
-  {
-    "source": "转换密钥已就绪",
-    "en": "Conversion keys ready"
-  },
-  {
-    "source": "当前转换工具未就绪，请展开检查。",
-    "en": "Conversion tools are not ready. Expand to check."
   },
   {
     "source": "原生手柄自动识别",
@@ -3474,10 +2986,6 @@
   {
     "source": "更多工具",
     "en": "More tools"
-  },
-  {
-    "source": "引擎与高级设置",
-    "en": "Engine and advanced settings"
   },
   {
     "source": "环境检查详情",
@@ -3506,10 +3014,6 @@
   {
     "source": "游戏详情",
     "en": "Game details"
-  },
-  {
-    "source": "兼容性",
-    "en": "Compatibility"
   },
   {
     "source": "有更新待准备",
@@ -3632,32 +3136,12 @@
     "en": "NUP files and decrypted game folders currently support Mac only. IPA export is not available yet."
   },
   {
-    "source": "添加游戏包或 Switch 2 已解包目录（⌘O）；已解包目录无需密钥。",
-    "en": "Add game packages or a decrypted Switch 2 folder (⌘O). Decrypted folders need no keys."
-  },
-  {
-    "source": "添加游戏包或 Switch 2 已解包目录。\n游戏包需要 prod.keys；已解包目录无需密钥。",
-    "en": "Add game packages or a decrypted Switch 2 folder.\nPackages require prod.keys; decrypted folders need no keys."
-  },
-  {
     "source": "已解包游戏 · 仅 Mac · 实验性",
     "en": "Decrypted game · Mac only · Experimental"
   },
   {
-    "source": "游戏包需要 prod.keys；Switch 2 已解包目录可跳过此步，无需密钥。",
-    "en": "Game packages require prod.keys. Decrypted Switch 2 folders need no keys, so you can skip this step."
-  },
-  {
-    "source": "仅添加已解包游戏，跳过密钥",
-    "en": "Skip keys and add decrypted games only"
-  },
-  {
     "source": "可以添加游戏",
     "en": "Ready to add games"
-  },
-  {
-    "source": "选择游戏包，或包含 base/exefs 与 base/romfs 的已解包根目录。更新需要合并后的完整 RomFS；导入后校验版本并准备 Mac 运行文件。",
-    "en": "Select game packages or a decrypted root folder containing base/exefs and base/romfs. Updates need complete patched RomFS trees. Imported games are checked before preparing Mac runtime files."
   },
   {
     "source": "按报告字母",
@@ -3732,18 +3216,6 @@
     "en": "NUP game · Mac only · Experimental"
   },
   {
-    "source": "添加游戏包、NUP 或 Switch 2 已解包目录（⌘O）；NUP 与已解包目录无需密钥。",
-    "en": "Add game packages, NUP files or decrypted Switch 2 folders (⌘O). NUP files and decrypted folders need no keys."
-  },
-  {
-    "source": "添加游戏包、NUP 或 Switch 2 已解包目录。\nNSP 等游戏包需要 prod.keys；NUP 与已解包目录无需密钥。",
-    "en": "Add game packages, NUP files or decrypted Switch 2 folders.\nNSP and similar packages require prod.keys; NUP files and decrypted folders need no keys."
-  },
-  {
-    "source": "NSP 等游戏包需要 prod.keys；NUP 与 Switch 2 已解包目录无需密钥，可跳过此步。",
-    "en": "NSP and similar packages require prod.keys. NUP files and decrypted Switch 2 folders need no keys; skip this step."
-  },
-  {
     "source": "仅添加 NUP 或已解包游戏，跳过密钥",
     "en": "Add NUP or decrypted games only; skip keys"
   },
@@ -3776,20 +3248,12 @@
     "en": "Pause preserves the current processes; quitting the app still cancels the task."
   },
   {
-    "source": "任务已暂停，点击继续任务以恢复。",
-    "en": "Task paused. Click Resume to continue."
-  },
-  {
     "source": "选择 NAS 归档文件夹",
     "en": "Choose NAS archive folder"
   },
   {
     "source": "归档已编译游戏？",
     "en": "Archive compiled game?"
-  },
-  {
-    "source": "将复制并校验已编译游戏，然后移除本地运行文件以释放空间。存档和本地游戏缓存保留。恢复时不需要重新编译。",
-    "en": "Pack runtime-only shader assets, compress and verify the game on NAS, then remove its local runtime. Saves and local gameplay caches stay here. Restoring requires no recompilation."
   },
   {
     "source": "归档到 NAS",
@@ -3810,10 +3274,6 @@
   {
     "source": "游戏已恢复到本地，无需重新编译；NAS 副本保留。",
     "en": "Game restored locally without recompiling. The NAS copy is retained."
-  },
-  {
-    "source": "已归档到 NAS，恢复到本地后可启动。",
-    "en": "Archived on NAS. Restore locally to play."
   },
   {
     "source": "已编译游戏无需源文件即可游玩。添加更新或 DLC 前需重新导入源文件。",
@@ -3848,24 +3308,12 @@
     "en": "Optional. Assets decompress as needed while playing. Saves stay separate."
   },
   {
-    "source": "默认关闭。旧运行版本需要重新准备后才能使用压缩资源。",
-    "en": "Off by default. Older runtimes need preparation before compressed assets can be used."
-  },
-  {
     "source": "使用压缩游戏资源？",
     "en": "Use compressed game assets?"
   },
   {
     "source": "使用未压缩游戏资源？",
     "en": "Use uncompressed game assets?"
-  },
-  {
-    "source": "切换前会校验替换版本，随后移除之前的活动版本以释放空间。其他运行版本和存档保留。需要临时可用空间。此选择也适用于以后的准备。",
-    "en": "A replacement is verified before switching. The previous active release is then removed to reclaim space. Other releases and saves are kept. Temporary free space is required. This also sets your choice for future preparations."
-  },
-  {
-    "source": "此选择适用于下次准备。当前已编译游戏仍可运行。如有需要，请重新导入源文件并再次准备，以启用新的资源读取器。",
-    "en": "This choice applies to the next preparation. Your current compiled game remains playable. Reimport source packages if needed, then prepare again to enable the new asset reader."
   },
   {
     "source": "使用压缩",
@@ -4000,10 +3448,6 @@
     "en": "Import selected"
   },
   {
-    "source": "展开的 NUP 内容可以单独选择。",
-    "en": "Select individual packages within a NUP bundle."
-  },
-  {
     "source": "此更新需要同一 NUP 中的本体资源，请同时选择本体。",
     "en": "This update uses base-game assets from the same NUP. Select the base game as well."
   },
@@ -4048,10 +3492,6 @@
     "en": "Selected import: %@"
   },
   {
-    "source": "可单独选择 NUP 内容。各内容大小按单独导入计算；共享数据只计入所选大小一次。",
-    "en": "Select packages individually. Package sizes are shown separately, and shared data counts once in the selected size."
-  },
-  {
     "source": "移至 NAS 并直接游玩",
     "en": "Move to NAS for direct play"
   },
@@ -4060,20 +3500,12 @@
     "en": "Choose a folder on the NAS"
   },
   {
-    "source": "校验后移除本地运行文件。游戏直接从 NAS 加载资源。存档、启动程序副本和构建缓存保留在 Mac。",
-    "en": "After verification, the game reads its assets from the NAS. Saves, a small launch executable, and build caches stay on your Mac."
-  },
-  {
     "source": "包括托管源文件（%@）",
     "en": "Include managed source files (%@)"
   },
   {
     "source": "将托管源文件移至 NAS",
     "en": "Move managed sources to NAS"
-  },
-  {
-    "source": "未来的构建将在 Mac 上运行，并从此游戏已登记的 NAS 目录读取源文件。",
-    "en": "Future builds run on this Mac and read source files from the game's registered NAS location."
   },
   {
     "source": "托管源文件已移至 NAS。",
@@ -4492,24 +3924,8 @@
     "en": "Nextendo has not documented this code yet; the error list may have a similar case."
   },
   {
-    "source": "Nextendo 引擎 %@",
-    "en": "Nextendo engine %@"
-  },
-  {
     "source": "引擎 %@",
     "en": "Engine %@"
-  },
-  {
-    "source": "Nextendo 引擎可更新至 %@",
-    "en": "Nextendo engine %@ available"
-  },
-  {
-    "source": "联机版本使用较旧的 Nextendo 引擎构建。请使用“重新检查并准备”更新。",
-    "en": "The online build was made with an older Nextendo engine. Use “Check & prepare again” to update it."
-  },
-  {
-    "source": "Nextendo · 引擎可更新",
-    "en": "Nextendo · Engine update"
   },
   {
     "source": "Nextendo 引擎",
@@ -4568,10 +3984,6 @@
     "en": "Unavailable"
   },
   {
-    "source": "源文件按容器计数一次。游戏运行文件包含已准备的资源、运行版本和着色器数据。大小按文件字节计算；APFS 克隆、压缩和共享数据可能使实际磁盘占用不同。",
-    "en": "Source containers are counted once. Game runtime files include prepared assets, runtime versions and shader data. Sizes are file bytes; APFS clones, compression and shared data can change actual disk usage."
-  },
-  {
     "source": "展开内容是每个包的未压缩文件大小；容器内数据是其压缩后的数据大小。共享数据可能属于多个包，因此不能相加作为磁盘占用。",
     "en": "Expanded contents show each package’s uncompressed files; stored payload shows its compressed data. Shared data may belong to several packages, so these sizes do not add up to disk usage."
   },
@@ -4604,14 +4016,6 @@
     "en": "Allow a separate offline runtime?"
   },
   {
-    "source": "先完整校验 Nextendo 运行版本，再移除单独的活动离线版本。存档、重建缓存和固定的回滚版本保留。以后准备时也会共用；共用资源保持未压缩。",
-    "en": "Verify the complete Nextendo runtime, then remove the separate active offline runtime. Keep saves, rebuild caches and pinned rollback versions. Future preparation also shares this runtime; shared assets remain uncompressed."
-  },
-  {
-    "source": "当前共用版本仍可用于两种模式。下次准备离线游戏时会创建单独的离线运行版本，并占用额外空间。",
-    "en": "The shared runtime remains playable in both modes. Preparing offline next time creates a separate runtime and uses additional storage."
-  },
-  {
     "source": "共用运行版本",
     "en": "Use shared runtime"
   },
@@ -4630,5 +4034,257 @@
   {
     "source": "共用离线与联机运行版本",
     "en": "Share offline and online runtime"
+  },
+  {
+    "source": "校验新版本后移除旧版本以释放空间，期间需要临时可用空间。存档保留。",
+    "en": "Verifies the new version, then removes the old one to free space. Needs temporary free space. Saves are kept."
+  },
+  {
+    "source": "下次准备时生效，当前游戏仍可运行。",
+    "en": "Applies at the next preparation. The current game still runs."
+  },
+  {
+    "source": "这是 Xcode 的共享组件，也会影响其他项目。卸载后无法准备游戏，可随时重新安装。",
+    "en": "This Xcode component is shared with other projects. Without it, games can’t be prepared. You can reinstall it anytime."
+  },
+  {
+    "source": "各内容大小按单独导入计算；共享数据只计入所选大小一次。",
+    "en": "Sizes assume each item is imported alone; shared data counts once in the selected total."
+  },
+  {
+    "source": "当前引擎不支持自定义映射",
+    "en": "This engine doesn’t support custom mappings"
+  },
+  {
+    "source": "旧版本可能无法读取新版本存档。",
+    "en": "Older versions may not read saves from newer ones."
+  },
+  {
+    "source": "复制并校验后移除本地运行文件。存档保留；恢复无需重新编译。",
+    "en": "Copies and verifies the game, then removes its local runtime. Saves stay here; restoring needs no recompile."
+  },
+  {
+    "source": "校验后移除本地运行文件，游戏直接从 NAS 加载。存档保留在 Mac。",
+    "en": "After verifying, removes the local runtime; the game loads straight from the NAS. Saves stay on this Mac."
+  },
+  {
+    "source": "以后的构建将从 NAS 读取源文件。",
+    "en": "Future builds will read sources from the NAS."
+  },
+  {
+    "source": "校验 Nextendo 运行版本后移除单独的离线版本。存档和回滚版本保留。",
+    "en": "Verifies the Nextendo runtime, then removes the separate offline one. Saves and rollback versions are kept."
+  },
+  {
+    "source": "下次准备离线游戏时会另建离线版本，占用额外空间。",
+    "en": "The next offline preparation builds a separate runtime, using extra space."
+  },
+  {
+    "source": "游戏已导入。",
+    "en": "Game imported."
+  },
+  {
+    "source": "导入完成，已加入准备队列。",
+    "en": "Import complete; added to the preparation queue."
+  },
+  {
+    "source": "已移出游戏库；共享文件已保留。",
+    "en": "Removed from the library; shared files were kept."
+  },
+  {
+    "source": "映射已保存。",
+    "en": "Mapping saved."
+  },
+  {
+    "source": "添加游戏包、NUP 或 Switch 2 已解包目录（⌘O）",
+    "en": "Add game packages, NUP files or decrypted Switch 2 folders (⌘O)"
+  },
+  {
+    "source": "先完成环境检查。",
+    "en": "Complete the environment checks first."
+  },
+  {
+    "source": "添加游戏包、NUP 或 Switch 2 已解包目录。",
+    "en": "Add game packages, NUP files or decrypted Switch 2 folders."
+  },
+  {
+    "source": "已归档到 NAS",
+    "en": "Archived on NAS"
+  },
+  {
+    "source": "恢复后即可启动，无需重新编译。",
+    "en": "Restored games launch without recompiling."
+  },
+  {
+    "source": "未保留源文件",
+    "en": "Source files not kept"
+  },
+  {
+    "source": "源文件按容器计数一次。",
+    "en": "Each source container is counted once."
+  },
+  {
+    "source": "已准备的资源、运行版本和着色器数据。",
+    "en": "Prepared assets, runtimes and shader data."
+  },
+  {
+    "source": "原始文件、存档和上次成功的运行版本保留。",
+    "en": "Original files, saves and the last working runtime are kept."
+  },
+  {
+    "source": "LumaNX 是 nxnative 的第三方图形界面。与 Nintendo 无隶属关系。",
+    "en": "LumaNX is a third-party interface for nxnative. Not affiliated with Nintendo."
+  },
+  {
+    "source": "Python、.NET 运行时、SPIRV-Cross、Zstandard 与 nxnative 已随应用提供。",
+    "en": "Python, the .NET runtime, SPIRV-Cross, Zstandard and nxnative come with the app."
+  },
+  {
+    "source": "游戏文件会复制到此位置，支持外置硬盘。",
+    "en": "Game files are copied here. External drives are supported."
+  },
+  {
+    "source": "请为大型游戏预留充足空间。",
+    "en": "Allow enough space for large games."
+  },
+  {
+    "source": "NSP 等游戏包需要 prod.keys。",
+    "en": "NSP and similar packages require prod.keys."
+  },
+  {
+    "source": "选择游戏包或已解包根目录。",
+    "en": "Select game packages or a decrypted root folder."
+  },
+  {
+    "source": "已解包目录需包含 base/exefs 与 base/romfs。更新需要合并后的完整 RomFS；导入后校验版本并准备 Mac 运行文件。",
+    "en": "Decrypted folders need base/exefs and base/romfs. Updates need complete patched RomFS trees. Imported games are checked before preparing Mac runtime files."
+  },
+  {
+    "source": "可稍后在设置中继续。",
+    "en": "Resume setup in Settings at any time."
+  },
+  {
+    "source": "请先结束游戏及准备任务，再清理存储空间。",
+    "en": "Quit the game and wait for preparation tasks to finish before cleaning up storage."
+  },
+  {
+    "source": "已释放 %@。",
+    "en": "Freed %@."
+  },
+  {
+    "source": "源文件",
+    "en": "Sources"
+  },
+  {
+    "source": "引擎副本",
+    "en": "Engine copies"
+  },
+  {
+    "source": "日志与任务记录",
+    "en": "Logs and task records"
+  },
+  {
+    "source": "其他",
+    "en": "Other"
+  },
+  {
+    "source": "重复的游戏数据",
+    "en": "Duplicate game data"
+  },
+  {
+    "source": "NAS 游戏的本地游戏数据",
+    "en": "Local game data for NAS games"
+  },
+  {
+    "source": "未压缩的构建缓存",
+    "en": "Uncompressed build cache"
+  },
+  {
+    "source": "旧引擎副本",
+    "en": "Old engine copies"
+  },
+  {
+    "source": "重复的引擎文件",
+    "en": "Duplicate engine files"
+  },
+  {
+    "source": "过期的着色器缓存",
+    "en": "Stale shader caches"
+  },
+  {
+    "source": "已替换的构建目录",
+    "en": "Replaced build folders"
+  },
+  {
+    "source": "旧的自动存档备份",
+    "en": "Old automatic save backups"
+  },
+  {
+    "source": "日志",
+    "en": "Logs"
+  },
+  {
+    "source": "任务记录",
+    "en": "Task records"
+  },
+  {
+    "source": "残留文件",
+    "en": "Leftover files"
+  },
+  {
+    "source": "合计",
+    "en": "Total"
+  },
+  {
+    "source": "磁盘可用",
+    "en": "Free on disk"
+  },
+  {
+    "source": "按实际占用计算，APFS 克隆共享的数据只计一次。",
+    "en": "Actual disk usage; data shared by APFS clones counts once."
+  },
+  {
+    "source": "可释放约 %@",
+    "en": "About %@ can be freed"
+  },
+  {
+    "source": "没有可清理的内容",
+    "en": "Nothing to clean up"
+  },
+  {
+    "source": "重新计算",
+    "en": "Recalculate"
+  },
+  {
+    "source": "清理…",
+    "en": "Clean Up…"
+  },
+  {
+    "source": "不会删除存档、源文件、键位映射或 NAS 上的内容。",
+    "en": "Never removes saves, sources, mappings or anything on the NAS."
+  },
+  {
+    "source": "正在计算存储空间…",
+    "en": "Calculating storage…"
+  },
+  {
+    "source": "无法读取存储空间。",
+    "en": "Couldn’t read storage usage."
+  },
+  {
+    "source": "清理存储空间？",
+    "en": "Clean up storage?"
+  },
+  {
+    "source": "清理",
+    "en": "Clean Up"
+  },
+  {
+    "source": "存档、源文件和 NAS 上的内容不受影响。",
+    "en": "Saves, sources and NAS content are not affected."
+  },
+  {
+    "source": "读取 NSP 元数据（{0}/{1}）",
+    "en": "Read NSP metadata ({0}/{1})"
   }
 ]
