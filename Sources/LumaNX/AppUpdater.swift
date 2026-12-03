@@ -241,15 +241,26 @@ private final class AppUpdateRedirects: NSObject, URLSessionTaskDelegate {
 
 
 enum AppUpdateInstaller {
+    /// The user sees one message for every failed check; the log says which check it was.
+    private static func rejected(_ reason: String) -> AppUpdateError {
+        FileHandle.standardError.write(Data(("LumaNX update rejected: " + reason + "\n").utf8))
+        return .invalidApp
+    }
+
     private static func run(_ tool: String, _ arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath:tool)
         process.arguments = arguments
+        let errors = Pipe()
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errors
         try process.run()
+        let output = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw AppUpdateError.invalidApp }
+        guard process.terminationStatus == 0 else {
+            let detail = String(decoding:output.prefix(2000),as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+            throw rejected("\((tool as NSString).lastPathComponent) \(arguments.first ?? "") exited \(process.terminationStatus): \(detail)")
+        }
     }
 
     static func stage(image: URL, release: AppUpdateRelease, destination: URL) throws -> URL {
@@ -274,13 +285,16 @@ enum AppUpdateInstaller {
         attached = true
         let mounted = mount.appendingPathComponent("LumaNX.app",isDirectory:true)
         let staged = work.appendingPathComponent("Previous.app",isDirectory:true)
-        guard mounted == mounted.resolvingSymlinksInPath() else { throw AppUpdateError.invalidApp }
+        guard mounted == mounted.resolvingSymlinksInPath() else { throw rejected("the image's app is a symbolic link") }
         try run("/usr/bin/ditto",[mounted.path,staged.path])
         let plistURL = staged.appendingPathComponent("Contents/Info.plist")
-        guard let info = try PropertyListSerialization.propertyList(from:Data(contentsOf:plistURL),format:nil) as? [String:Any],
-              info["CFBundleIdentifier"] as? String == "org.nsmac.launcher",
-              info["CFBundleShortVersionString"] as? String == release.version,
-              info["CFBundleExecutable"] as? String == "LumaNX" else { throw AppUpdateError.invalidApp }
+        guard let info = try PropertyListSerialization.propertyList(from:Data(contentsOf:plistURL),format:nil) as? [String:Any] else {
+            throw rejected("Info.plist is not a dictionary")
+        }
+        let identity = ["CFBundleIdentifier":"org.nsmac.launcher","CFBundleShortVersionString":release.version,"CFBundleExecutable":"LumaNX"]
+        for (key, expected) in identity.sorted(by:{ $0.key < $1.key }) where info[key] as? String != expected {
+            throw rejected("\(key) is \(info[key].map { "\($0)" } ?? "missing"), expected \(expected)")
+        }
         try run("/usr/bin/lipo",["-verify_arch","arm64",staged.appendingPathComponent("Contents/MacOS/LumaNX").path])
         try run("/usr/bin/codesign",["--verify","--deep","--strict",staged.path])
         try run("/usr/bin/hdiutil",["detach",mount.path])
