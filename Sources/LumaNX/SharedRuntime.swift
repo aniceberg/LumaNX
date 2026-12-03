@@ -7,8 +7,8 @@ import AppKit
         let alert = NSAlert()
         alert.messageText = L(enabled ? "共用一个离线与联机运行版本？" : "允许单独的离线运行版本？")
         alert.informativeText = L(enabled
-            ? "先完整校验 Nextendo 运行版本，再移除单独的活动离线版本。存档、重建缓存和固定的回滚版本保留。以后准备时也会共用；共用资源保持未压缩。"
-            : "当前共用版本仍可用于两种模式。下次准备离线游戏时会创建单独的离线运行版本，并占用额外空间。")
+            ? "校验 Nextendo 运行版本后移除单独的离线版本。存档和回滚版本保留。"
+            : "下次准备离线游戏时会另建离线版本，占用额外空间。")
         alert.addButton(withTitle: L(enabled ? "共用运行版本" : "允许单独版本"))
         alert.addButton(withTitle: L("取消"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }

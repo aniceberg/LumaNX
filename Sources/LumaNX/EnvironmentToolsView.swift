@@ -28,7 +28,7 @@ struct EnvironmentToolsView: View {
             Button(L("取消"), role: .cancel) {}
             Button(L("卸载组件"), role: .destructive) { store.manageMetal(remove: true) }
         } message: {
-            Text(L("这是 Xcode 管理的共享组件，卸载也会影响其他使用它的项目。卸载后无法准备或重新编译游戏，可随时重新安装。游戏文件、密钥和存档会保留。"))
+            Text(L("这是 Xcode 的共享组件，也会影响其他项目。卸载后无法准备游戏，可随时重新安装。"))
         }
     }
 

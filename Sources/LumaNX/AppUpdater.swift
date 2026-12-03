@@ -128,6 +128,30 @@ private final class AppUpdateRedirects: NSObject, URLSessionTaskDelegate {
         configuration.timeoutIntervalForResource = 600
         configuration.httpShouldSetCookies = false
         session = URLSession(configuration:configuration,delegate:AppUpdateRedirects(),delegateQueue:nil)
+        let (app, storage, installed) = (app, storage, installedVersion)
+        DispatchQueue.global(qos:.utility).async { Self.removeLeftovers(app:app, storage:storage, installed:installed) }
+    }
+
+    /// After a successful update the previous bundle and the downloaded images are no longer needed.
+    nonisolated static func removeLeftovers(app: URL, storage: URL, installed: String) {
+        guard let current = AppUpdateRelease.versionParts(installed) else { return }
+        let fm = FileManager.default
+        let siblings = (try? fm.contentsOfDirectory(at:app.deletingLastPathComponent(),includingPropertiesForKeys:nil)) ?? []
+        for work in siblings where work.lastPathComponent.hasPrefix(".LumaNX-update-") {
+            let plist = work.appendingPathComponent("Previous.app/Contents/Info.plist")
+            guard let info = (try? Data(contentsOf:plist)).flatMap({ try? PropertyListSerialization.propertyList(from:$0,format:nil) }) as? [String:Any],
+                  info["CFBundleIdentifier"] as? String == "org.nsmac.launcher",
+                  let version = (info["CFBundleShortVersionString"] as? String).flatMap(AppUpdateRelease.versionParts),
+                  version.lexicographicallyPrecedes(current) else { continue }
+            try? fm.removeItem(at:work)
+        }
+        let pending = (try? Data(contentsOf:storage.appendingPathComponent("release.json")))
+            .flatMap { try? JSONDecoder().decode(AppUpdateRelease.self,from:$0) }
+            .flatMap { $0.isNewer(than:installed) ? $0.sha256 + ".dmg" : nil }
+        let images = (try? fm.contentsOfDirectory(at:storage,includingPropertiesForKeys:nil)) ?? []
+        for image in images where image.pathExtension == "dmg" && image.lastPathComponent != pending {
+            try? fm.removeItem(at:image)
+        }
     }
 
     private var record: URL { storage.appendingPathComponent("release.json") }

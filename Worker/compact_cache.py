@@ -15,7 +15,8 @@ import shutil
 import stat
 import uuid
 
-from core import Failure, atomic, read
+from apfs import private_bytes
+from core import Failure, atomic, chain_of, read
 
 MANIFEST = 'compact-cache.json'
 MIN_BYTES = 8 << 20
@@ -211,6 +212,22 @@ def candidates(c, root):
             yield path, expected.get(name)
 
 
+def write_zstd(c, store, path, record, obj):
+    """Write and verify a compressed object before it becomes visible."""
+    temporary = store / ('.pack-' + uuid.uuid4().hex)
+    try:
+        with path.open('rb') as source, temporary.open('xb') as raw:
+            with zstd.open(raw, 'wb', level=3) as out:
+                done = 0
+                while block := source.read(BLOCK):
+                    c.check(); out.write(block); done += len(block); c.progress(done, record['size'])
+            raw.flush(); os.fsync(raw.fileno())
+        verify(c, temporary, record)
+        c.check(); os.replace(temporary, obj)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def pack(c, root, verified=None):
     """Commit and verify a compressed replacement before unlinking any original."""
     root = Path(root); store = location(c, root); value = manifest(root)
@@ -236,19 +253,8 @@ def pack(c, root, verified=None):
         if not obj.exists():
             if shutil.disk_usage(c.library).free < record['size'] + RESERVE:
                 result['skippedFiles'] += 1; continue
-            temporary = store / ('.pack-' + uuid.uuid4().hex)
-            try:
-                with path.open('rb') as source, temporary.open('xb') as raw:
-                    with zstd.open(raw, 'wb', level=3) as out:
-                        done = 0
-                        while block := source.read(BLOCK):
-                            c.check(); out.write(block); done += len(block); c.progress(done, record['size'])
-                    raw.flush(); os.fsync(raw.fileno())
-                verify(c, temporary, record)
-                c.check(); os.replace(temporary, obj)
-                verified.add((str(obj), stamp(obj)))
-            finally:
-                temporary.unlink(missing_ok=True)
+            write_zstd(c, store, path, record, obj)
+            verified.add((str(obj), stamp(obj)))
         key = (str(obj), stamp(obj))
         if key not in verified:
             verify(c, obj, record); verified.add(key)
@@ -281,10 +287,7 @@ def workspaces(c, game_id):
     return roots
 
 
-def collect(c, game_id):
-    """Prune only immutable objects unreferenced by every known workspace."""
-    # Read manifests even when an identity was damaged or removed; losing the
-    # identity must never make a workspace's only archived copies collectible.
+def manifest_roots(c, game_id):
     parent = safe(c.library, 'cache/' + game_id)
     roots = []
     for base in (parent, parent/'nextendo', parent/'nextendo-shared'):
@@ -292,6 +295,14 @@ def collect(c, game_id):
         for root in base.iterdir():
             if root.is_dir() and not root.is_symlink() and (root/MANIFEST).exists():
                 safe(parent, root.relative_to(parent)); roots.append(root)
+    return roots
+
+
+def collect(c, game_id):
+    """Prune only immutable objects unreferenced by every known workspace."""
+    # Read manifests even when an identity was damaged or removed; losing the
+    # identity must never make a workspace's only archived copies collectible.
+    roots = manifest_roots(c, game_id)
     keep = {(r['sha256'], 'raw' if r.get('codec') == 'raw' else 'zst') for root in roots for r in manifest(root)['files'].values()}
     store = safe(c.library, f'cache/{game_id}/.compact/objects')
     removed = cleanup_temporary(c, store) + sum(cleanup_temporary(c, root) for root in roots)
@@ -329,6 +340,163 @@ def compact(c):
         return dict(workspaces=results, prunedBytes=removed)
 
 
+# ---- Storage maintenance -------------------------------------------------
+# Each step returns the items it removed (or, with dry_run, would remove):
+# {kind, path, bytes, action}. bytes are APFS-private bytes, i.e. real space.
+
+CAPTURES = ('glslc_capture', 'vk_capture', 'gl_capture', 'ue_shaders')
+
+
+def game_data(name):
+    """Stage files re-extracted from the source on the next rebuild."""
+    parts = Path(name).parts
+    return bool(parts) and parts[0] in ('extract', 'aoc') and not set(parts) & set(CAPTURES)
+
+
+def object_store(c, game_id):
+    return safe(c.library, f'cache/{game_id}/.compact/objects')
+
+
+def relink(c, game_id, dry_run=False):
+    """Make each raw object share blocks with the runtime file it duplicates."""
+    store = object_store(c, game_id); items = []
+    if not store.is_dir(): return items
+    runtimes = runtime_files(c, game_id)
+    for obj in sorted(store.glob('*.raw')):
+        sha = obj.stem
+        if obj.is_symlink() or sha not in runtimes: continue
+        held = private_bytes(obj)
+        if held < MIN_BYTES: continue
+        for source in runtimes[sha]:
+            if dry_run:
+                items.append(dict(kind='duplicate', path=str(obj), bytes=held, action='relink')); break
+            temporary = store / ('.clone-' + uuid.uuid4().hex)
+            try:
+                if not native_clone(source, temporary): continue
+                verify(c, temporary, dict(codec='raw', size=obj.stat().st_size, sha256=sha))
+                c.check(); os.replace(temporary, obj)
+                items.append(dict(kind='duplicate', path=str(obj), bytes=held, action='relink')); break
+            except (Failure, OSError): continue
+            finally: temporary.unlink(missing_ok=True)
+    return items
+
+
+def recompress(c, game_id, dry_run=False):
+    """Compress raw objects that no runtime shares any more (e.g. after asset compression)."""
+    store = object_store(c, game_id); items = []
+    if not store.is_dir(): return items
+    runtimes = runtime_files(c, game_id); roots = manifest_roots(c, game_id)
+    for obj in sorted(store.glob('*.raw')):
+        sha = obj.stem
+        if obj.is_symlink() or sha in runtimes or not re.fullmatch('[a-f0-9]{64}', sha): continue
+        held = private_bytes(obj)
+        if held < MIN_BYTES: continue
+        item = dict(kind='uncompressed', path=str(obj), bytes=held, action='recompress', estimate=True)
+        if dry_run: items.append(item); continue
+        size = obj.stat().st_size
+        if shutil.disk_usage(c.library).free < size + RESERVE: continue
+        record = dict(size=size, sha256=sha, codec='zstd')
+        target = object_path(store, record)
+        if not target.exists(): write_zstd(c, store, obj, record, target)
+        else: verify(c, target, record)
+        stored = target.stat().st_size
+        for root in roots:
+            value = manifest(root); changed = False
+            for entry in value['files'].values():
+                if entry['sha256'] == sha and entry.get('codec') == 'raw':
+                    entry['codec'] = 'zstd'; entry['storedSize'] = stored; changed = True
+            if changed: atomic(root / MANIFEST, value)
+        c.check(); obj.unlink()
+        items.append(dict(item, bytes=max(held - stored, 0), estimate=False))
+    return items
+
+
+def has_local_runtime(c, game_id):
+    root = safe(c.library, 'games/' + game_id)
+    return any((base / 'current').exists() for base in (root, root / 'nextendo', root / 'nextendo-shared'))
+
+
+def lean(c, game_id, dry_run=False):
+    """Keep only shader work for a game that plays from the NAS.
+
+    Game-data stage files are dropped; their checkpoints stay, so the next build
+    re-extracts them from the source and, with identical bytes, reuses shaders."""
+    items = []; dropped = set(); kept = set()
+    for root in manifest_roots(c, game_id) + [r for r in workspaces(c, game_id) if not (r / MANIFEST).exists()]:
+        value = manifest(root) if (root / MANIFEST).exists() else {'schema': 1, 'files': {}}
+        for name, record in list(value['files'].items()):
+            key = (record['sha256'], 'raw' if record.get('codec') == 'raw' else 'zst')
+            if game_data(name):
+                dropped.add(key)
+                if not dry_run: del value['files'][name]
+            else: kept.add(key)
+        for folder in ('extract', 'aoc'):
+            base = root / folder
+            if base.is_symlink() or not base.is_dir(): continue
+            for path in sorted(base.rglob('*')):
+                name = path.relative_to(root).as_posix()
+                if path.is_symlink() or not path.is_file() or not game_data(name): continue
+                held = private_bytes(path)
+                if held >= MIN_BYTES: items.append(dict(kind='gameData', path=str(path), bytes=held, action='delete'))
+                if not dry_run: c.check(); path.unlink()
+        if not dry_run and (root / MANIFEST).exists(): atomic(root / MANIFEST, value)
+    store = object_store(c, game_id)
+    for sha, suffix in sorted(dropped - kept):
+        obj = store / f'{sha}.{suffix}'
+        if obj.is_file() and not obj.is_symlink():
+            items.append(dict(kind='gameData', path=str(obj), bytes=private_bytes(obj), action='delete'))
+    if not dry_run: collect(c, game_id)
+    return items
+
+
+def stale_shaders(c, root, dry_run=False):
+    """Drop shader caches of chains this workspace's engine no longer produces."""
+    cache = root / 'shader/cache'; items = []
+    chain = chain_of(root / 'engine')
+    if chain is None or cache.is_symlink() or not cache.is_dir(): return items
+    from incremental import checkpoints
+    referenced = {name for files in checkpoints(root / 'checkpoints.json').values() for name in files}
+    if (root / MANIFEST).exists(): referenced |= set(manifest(root)['files'])
+    for path in sorted(cache.iterdir()):
+        match = re.fullmatch(r'(?:cas|b)-([0-9a-f]{12})(?:\.db(?:-wal|-shm)?|\.img)?', path.name)
+        if not match or match[1] == chain or path.relative_to(root).as_posix() in referenced: continue
+        if path.is_symlink(): continue
+        held = private_bytes(path) if path.is_file() else sum(private_bytes(p) for p in path.rglob('*') if p.is_file() and not p.is_symlink())
+        items.append(dict(kind='staleShaders', path=str(path), bytes=held, action='delete'))
+        if not dry_run:
+            c.check(); shutil.rmtree(path) if path.is_dir() else path.unlink()
+    return items
+
+
+def unused_workspaces(c, game_id, dry_run=False):
+    """Workspaces a newer one for the same slot and target replaced."""
+    parent = safe(c.library, 'cache/' + game_id); items = []
+    for base in (parent, parent/'nextendo', parent/'nextendo-shared'):
+        if not base.is_dir() or base.is_symlink(): continue
+        active = {read(m, {}).get('directory') for m in base.glob('workspace-*.json')}
+        if not active - {None}: continue
+        for root in sorted(base.iterdir()):
+            if root.is_symlink() or not root.is_dir() or root.name in active or root.name.startswith('.'): continue
+            if not (root / 'identity.json').is_file(): continue
+            held = sum(private_bytes(p) for p in root.rglob('*') if p.is_file() and not p.is_symlink())
+            items.append(dict(kind='workspace', path=str(root), bytes=held, action='delete'))
+            if not dry_run: c.check(); shutil.rmtree(root)
+    return items
+
+
+def maintain(c, game, dry_run=False):
+    """All cache maintenance for one game, cheapest and safest first."""
+    game_id = game['id']; items = []
+    if not (c.library / 'cache' / game_id).is_dir(): return items
+    items += unused_workspaces(c, game_id, dry_run)
+    for root in workspaces(c, game_id): items += stale_shaders(c, root, dry_run)
+    if game.get('nasRuntime') and not has_local_runtime(c, game_id): items += lean(c, game_id, dry_run)
+    items += relink(c, game_id, dry_run)
+    items += recompress(c, game_id, dry_run)
+    if not dry_run: collect(c, game_id)
+    return items
+
+
 def after_build(producer):
     @wraps(producer)
     def wrapped(c, *args, **kwargs):
@@ -340,8 +508,10 @@ def after_build(producer):
             if graph is not None:
                 with c.lock('execution'):
                     report = pack(c, graph.root)
-                    collect(c, c.game()['id'])
+                    maintain(c, c.game())
                 result = dict(result, cacheCompaction=report)
+            import housekeeping
+            housekeeping.automatic(c, c.game())
         except (Failure, OSError, EOFError, ValueError, zstd.ZstdError) as error:
             c.emit('message', 'Build completed; cache compaction was deferred: ' + str(error))
         return result

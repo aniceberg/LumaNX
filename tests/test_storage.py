@@ -8,6 +8,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Worker'))
 import storage
 
 TITLE='0400000000010000'
+B=4096
 
 class StorageTests(unittest.TestCase):
     def setUp(self):
@@ -17,14 +18,23 @@ class StorageTests(unittest.TestCase):
     def write(self,path,size):
         p=self.root/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'x'*size);return p
     def test_source_container_once_and_runtime_current_alias_not_followed(self):
-        source=self.write(f'sources/{TITLE}/shared.nup',31)
-        self.write(f'sources/{TITLE}/orphan.nup',7)
-        self.write(f'cache/{TITLE}/build/extract.img',100)
-        release=self.write(f'games/{TITLE}/releases/v1/game.img',60)
-        self.write(f'games/{TITLE}/nextendo-shared/pso_user/shader',9)
+        # Block-aligned sizes: the report counts allocated disk space.
+        source=self.write(f'sources/{TITLE}/shared.nup',3*B)
+        self.write(f'sources/{TITLE}/orphan.nup',B)
+        self.write(f'cache/{TITLE}/build/extract.img',25*B)
+        release=self.write(f'games/{TITLE}/releases/v1/game.img',15*B)
+        self.write(f'games/{TITLE}/nextendo-shared/pso_user/shader',2*B)
         (self.root/f'games/{TITLE}/current').symlink_to(release.parent,target_is_directory=True)
         game=dict(id=TITLE,packages=[dict(path=str(source.relative_to(self.root)))]*3)
-        self.assertEqual(storage.describe(self.c,game),dict(managedSources=38,buildCache=100,gameFiles=69,total=207))
+        self.assertEqual(storage.describe(self.c,game),dict(managedSources=4*B,buildCache=25*B,gameFiles=17*B,total=46*B))
+    @unittest.skipUnless(sys.platform=='darwin','APFS clones')
+    def test_clone_of_runtime_file_in_cache_counts_once(self):
+        import ctypes,os
+        release=self.write(f'games/{TITLE}/releases/v1/romfs.img',40*B)
+        obj=self.root/f'cache/{TITLE}/.compact/objects/x.raw';obj.parent.mkdir(parents=True)
+        if ctypes.CDLL(None).clonefile(os.fsencode(release),os.fsencode(obj),0)!=0: self.skipTest('no clonefile here')
+        values=storage.describe(self.c,dict(id=TITLE,packages=[]))
+        self.assertEqual((values['gameFiles'],values['buildCache']),(40*B,0))
     def test_missing_files_and_parent_links_are_not_counted(self):
         outside=self.write('outside/file',100)
         (self.root/'linked').symlink_to(outside.parent,target_is_directory=True)

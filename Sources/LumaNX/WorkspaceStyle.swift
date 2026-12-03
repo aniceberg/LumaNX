@@ -29,6 +29,8 @@ struct WorkspaceHeading<Actions: View>: View {
     let title: String
     let subtitle: String
     let symbol: String
+    /// Explanation shown as a tooltip on the title; source text, translated here.
+    var help: String = ""
     @ViewBuilder var actions: Actions
     var body: some View {
         HStack(spacing: 12) {
@@ -40,7 +42,7 @@ struct WorkspaceHeading<Actions: View>: View {
                     Text(L(subtitle)).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
+            }.help(help.isEmpty ? "" : L(help))
             Spacer(minLength: 12)
             actions.controlSize(.small)
         }.padding(.bottom, 2)

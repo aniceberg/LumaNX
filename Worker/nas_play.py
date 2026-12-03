@@ -176,6 +176,20 @@ def finish_publish(c, catalog, candidates, current, source):
         shutil.rmtree(source)
 
 
+def after_publish(c, catalog, game, remote):
+    """The local release is gone: forget it, then keep only shader work in the build cache."""
+    game['nasRuntime'].pop('localRelease', None)
+    c.save_catalog(catalog)
+    result = {'path': str(remote), 'savesKeptLocal': True}
+    try:
+        import compact_cache
+        freed = sum(item['bytes'] for item in compact_cache.maintain(c, game))
+        result['cacheFreedBytes'] = freed
+    except (Failure, OSError, ValueError) as error:
+        c.emit('message', 'Published; build cache cleanup was deferred: ' + str(error))
+    return result
+
+
 def publish(c):
     from build import validate_runtime
 
@@ -205,7 +219,7 @@ def publish(c):
                 c.check()
                 c.save_catalog(catalog)
                 finish_publish(c, catalog, candidates, prior_current, pending)
-                return {'path': str(remote), 'savesKeptLocal': True}
+                return after_publish(c, catalog, game, remote)
         current = local / 'current'
         if not current.is_symlink() or not current.exists():
             raise Failure('Prepare a local runtime before publishing it to the NAS.')
@@ -270,7 +284,7 @@ def publish(c):
             with suppress(Failure, OSError):
                 shutil.rmtree(local_code(c, game['id'], previous))
         finish_publish(c, catalog, candidates, current, source)
-        return {'path': str(remote), 'savesKeptLocal': True}
+        return after_publish(c, catalog, game, remote)
 
 
 def move_sources(c, game, share):

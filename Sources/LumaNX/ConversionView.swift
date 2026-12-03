@@ -10,14 +10,15 @@ struct ConversionView:View {
     }
     var body:some View {
         WorkspacePage {
-            WorkspaceHeading(title:"文件转换",subtitle:"",symbol:"doc.zipper") {
+            HStack(spacing:8) {
                 StatusPill(title:L("共 \(store.conversion.paths.count) 个文件"),symbol:"doc.on.doc",color:.secondary)
+                Spacer()
                 Menu {
                     Button(L("导入转换密钥…")){store.chooseConversionKeys()}.disabled(busy || store.checkingConverter)
                     Button(L("重新检查"),action:store.checkConverter).disabled(busy || store.checkingConverter)
                 } label:{Label(L("更多工具"),systemImage:"ellipsis.circle").labelStyle(.iconOnly)}
                     .menuStyle(.borderlessButton).fixedSize().help(L("更多工具"))
-            }
+            }.controlSize(.small)
             GlassPanel {
                 Picker(L("转换操作"),selection:$store.conversion.mode) {
                     ForEach(ConversionMode.allCases){Text($0.title).tag($0)}

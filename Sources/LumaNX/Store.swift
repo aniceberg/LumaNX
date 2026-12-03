@@ -108,6 +108,36 @@ final class WorkerOutput: @unchecked Sendable {
         get { preferences.prepareAfterImport ?? true }
         set { preferences.prepareAfterImport = newValue; savePreferences() }
     }
+    var downloadCovers: Bool {
+        get { preferences.downloadCovers ?? true }
+        set { preferences.downloadCovers = newValue; savePreferences(); if newValue { coverAttempts.removeAll(); fetchMissingCovers() } }
+    }
+    /// Games already tried this session, so a title no source knows isn't requested on every refresh.
+    private var coverAttempts = Set<String>()
+    func fetchMissingCovers() {
+        guard downloadCovers, !preferences.library.isEmpty else { return }
+        let ids = games.filter { ($0.cover ?? "").isEmpty && !coverAttempts.contains($0.id) }.map(\.id)
+        guard !ids.isEmpty else { return }
+        coverAttempts.formUnion(ids)
+        let libraryId = preferences.libraryId
+        worker("fetchCovers",extra:["ids":ids],visible:false) { r in
+            guard libraryId == self.preferences.libraryId, (r["fetched"] as? [String])?.isEmpty == false else { return }
+            self.refresh()
+        }
+    }
+    /// Right-click on a cover: look it up again, replacing what is there.
+    func refreshCover(_ game: Game) {
+        worker("fetchCovers",extra:["ids":[game.id],"force":true,"replace":true],visible:false) { r in
+            if (r["fetched"] as? [String])?.isEmpty == false { self.refresh() }
+            else { self.notice = L("没有找到此游戏的封面。") }
+        }
+    }
+    func chooseCover(_ game: Game) {
+        let panel = NSOpenPanel(); panel.title = L("选择封面图片"); panel.canChooseFiles = true; panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.png,.jpeg]; panel.prompt = L("选择")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        worker("replaceCover",extra:["gameId":game.id,"path":url.path],visible:false) { _ in self.refresh() }
+    }
     var removeOldBuildsAfterRebuild: Bool {
         get { preferences.removeOldBuildsAfterRebuild ?? true }
         set { preferences.removeOldBuildsAfterRebuild = newValue; savePreferences() }
@@ -615,13 +645,13 @@ final class WorkerOutput: @unchecked Sendable {
                 self.checkEnvironment {
                     guard libraryId == self.preferences.libraryId else { return }
                     guard self.environmentReady else {
-                        self.selection = "settings"; self.notice = "游戏已导入，请完成工具链检查后准备运行文件。"; return
+                        self.selection = "settings"; self.notice = "游戏已导入。"; return
                     }
                     candidates.forEach { self.enqueue($0,includeNextendo:true) }
                     if let engine {
                         onlineOnly.forEach { self.queueNextendoWhenEligible($0.id,libraryId:libraryId,engine:engine) }
                     }
-                    self.notice = "导入完成，文件齐全的游戏已加入准备队列；完成后可启动。"
+                    self.notice = "导入完成，已加入准备队列。"
                 }
             }
         }
@@ -644,6 +674,7 @@ final class WorkerOutput: @unchecked Sendable {
                 self.tasks.sort { ($0.started ?? 0) > ($1.started ?? 0) }
             }
             if self.selectedGame == nil { self.selectedGame = self.games.first?.id }
+            self.fetchMissingCovers()
             completion?()
         }
     }
@@ -1134,7 +1165,7 @@ final class WorkerOutput: @unchecked Sendable {
     func remove(_ game: Game) { worker("remove",extra:["gameId":game.id]) { _ in self.refresh() } }
     func clean(_ game: Game, kind: String) {
         worker("clean",extra:["gameId":game.id,"kind":kind]) { result in
-            if (result["retainedShared"] as? Int ?? 0)>0 {self.notice="已移除该游戏的内容登记；其他游戏仍在使用的共享文件已保留。"}
+            if (result["retainedShared"] as? Int ?? 0)>0 {self.notice="已移出游戏库；共享文件已保留。"}
             self.refresh()
         }
     }
@@ -1209,7 +1240,7 @@ final class WorkerOutput: @unchecked Sendable {
         guard config.conflicts.isEmpty, let d = try? JSONEncoder().encode(config), let obj = try? JSONSerialization.jsonObject(with:d) else { return }
         var extra: [String:Any] = ["config":obj]; if let game { extra["gameId"] = game.id }
         worker("saveInput",extra:extra,visible:false) { _ in
-            if game == nil { self.globalInput = config }; self.notice = "映射已保存，下次启动游戏时生效，无需重新编译。"; self.editingInput = false
+            if game == nil { self.globalInput = config }; self.notice = "映射已保存。"; self.editingInput = false
         }
     }
     func terminate() {

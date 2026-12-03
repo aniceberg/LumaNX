@@ -101,10 +101,6 @@ struct ImportReviewView: View {
         VStack(alignment:.leading,spacing:16) {
             Text(L("检查要导入的游戏")).font(.title2.bold())
             Text(L("请选择要复制到游戏库的文件或文件夹。")).foregroundStyle(.secondary)
-            if review.entries.contains(where:{ $0.allowsPackageSelection == true }) {
-                Text(L("可单独选择 NUP 内容。各内容大小按单独导入计算；共享数据只计入所选大小一次。"))
-                    .font(.callout).foregroundStyle(.secondary)
-            }
             List(review.entries) { entry in
                 VStack(alignment:.leading,spacing:5) {
                     Toggle(entry.title ?? entry.name,isOn:Binding(
@@ -127,6 +123,7 @@ struct ImportReviewView: View {
                                     else { packagesByPath[entry.path]?.remove(package.key) }
                                 }
                             )).padding(.leading,20).disabled(!selected.contains(entry.path) || entry.error != nil)
+                                .help(L("各内容大小按单独导入计算；共享数据只计入所选大小一次。"))
                         } else {
                             Text(label).textSelection(.enabled)
                         }

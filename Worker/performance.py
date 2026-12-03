@@ -135,6 +135,9 @@ def launch(c):
     def run(args,log=None,env=None,**kwargs):
         nonlocal session
         if not args or Path(args[0]).name!='dmhost':return original(args,log,env,**kwargs)
+        import housekeeping
+        if log: housekeeping.roll(log)
+        housekeeping.automatic(c)
         env=dict(env or {})
         romfs=env.get('DM_ROMFS')
         runtime=Path(romfs).parent if romfs else Path(args[0]).parent

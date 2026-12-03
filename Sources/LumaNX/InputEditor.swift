@@ -58,27 +58,28 @@ struct InputEditor: View {
     init(game:Game?,initial:InputConfig) { self.game=game;_config=State(initialValue:initial) }
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
-            WorkspaceHeading(title:game == nil ? "全局输入映射" : L("\(game!.name) · 输入映射"),subtitle:"保存后在下次启动游戏时生效，无需重新编译。",symbol:"gamecontroller") {
+            WorkspaceHeading(title:game == nil ? "全局输入映射" : L("\(game!.name) · 输入映射"),subtitle:"",symbol:"gamecontroller",help:"保存后在下次启动游戏时生效，无需重新编译。") {
                 Button(L("关闭")){store.editingInput=false}.keyboardShortcut(.cancelAction).buttonStyle(.glass)
             }
             CompactDisclosure(title:"原生手柄自动识别",subtitle:controller.name,symbol:"gamecontroller.fill") {
-                Text(L("原生手柄：Switch Pro A / Xbox A / PS 叉键 → 游戏 A，无需配置。")).font(.caption).foregroundStyle(.secondary)
                 if !controller.devices.isEmpty {
                     Picker(L("设备"),selection:$controller.selectedID) {
                         ForEach(Array(controller.devices.enumerated()),id:\.element.id) { index,device in
                             Text("\(index+1) · \(device.name) · \(device.controller.productCategory)").tag(Optional(device.id))
                         }
                     }
+                    .help(L("按设备报告的名称和类别保存；同型号且身份相同的手柄共享设置。不同模式若报告不同身份则分别保存。"))
                     Picker(L("面键布局"),selection:Binding(get:{store.controllerLayouts.layout(for:controller.selected?.key)},set:{mode in
                         if let key=controller.selected?.key {store.saveControllerLayout(mode,for:key)}
                     })) { ForEach(ControllerLayout.allCases,id:\.self) { Text($0.name).tag($0) } }
                     .disabled(controller.selected?.key == nil)
-                    Text(L("按报告字母保留现有按键；按 Switch 物理位置交换 A/B、X/Y。输入测试立即预览，游戏下次启动生效；旧运行版本需重新准备。")).font(.caption).foregroundStyle(.secondary)
-                    Text(L("按设备报告的名称和类别保存；同型号且身份相同的手柄共享设置。不同模式若报告不同身份则分别保存。")).font(.caption).foregroundStyle(.secondary)
+                    .help(L("按报告字母保留现有按键；按 Switch 物理位置交换 A/B、X/Y。输入测试立即预览，游戏下次启动生效；旧运行版本需重新准备。"))
                 }
             }.padding(12).glassSurface(14)
+                .help(L("原生手柄：Switch Pro A / Xbox A / PS 叉键 → 游戏 A，无需配置。"))
             if !(game?.inputConfig ?? store.engineSupportsInput) {
-                Text(L("当前引擎未声明 DM_INPUT_CONFIG 支持。自定义映射仅保存，键鼠使用引擎默认操作；原生手柄自动识别不受影响。")).font(.caption).foregroundStyle(.orange)
+                Label(L("当前引擎不支持自定义映射"),systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    .help(L("当前引擎未声明 DM_INPUT_CONFIG 支持。自定义映射仅保存，键鼠使用引擎默认操作；原生手柄自动识别不受影响。"))
             }
             Picker(L("配置"),selection:$tab) {Text(L("按键映射")).tag("bindings");Text(L("鼠标与摇杆")).tag("options");Text(L("输入测试")).tag("test")}.pickerStyle(.segmented)
             Group {
@@ -158,8 +159,8 @@ struct InputEditor: View {
             Label(L(controller.name),systemImage:"gamecontroller.fill").font(.headline)
             Text(L(controller.value)).font(.system(.callout,design:.monospaced))
             Divider();Toggle(L("开始输入测试"),isOn:$test).onChange(of:test){_,v in if v {recording=nil}}
+                .help(L("测试只在此窗口接收输入，不会启动游戏。Esc 结束键盘测试。"))
             Text(L(testText)).font(.title3.monospaced()).frame(maxWidth:.infinity,minHeight:130).background(.quaternary,in:RoundedRectangle(cornerRadius:16))
-            Text(L("测试只在此窗口接收输入，不会启动游戏。Esc 结束键盘测试。")).foregroundStyle(.secondary)
         }
     }
 }

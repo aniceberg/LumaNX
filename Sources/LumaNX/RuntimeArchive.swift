@@ -11,7 +11,7 @@ import AppKit
         if let root=preferences.archiveRoot {panel.directoryURL=URL(fileURLWithPath:root)}
         guard panel.runModal() == .OK,let url=panel.url else {return}
         let alert=NSAlert();alert.messageText=L("归档已编译游戏？")
-        alert.informativeText=L("将复制并校验已编译游戏，然后移除本地运行文件以释放空间。存档和本地游戏缓存保留。恢复时不需要重新编译。")+"\n\n"+url.path
+        alert.informativeText=L("复制并校验后移除本地运行文件。存档保留；恢复无需重新编译。")+"\n\n"+url.path
         alert.addButton(withTitle:L("归档到 NAS"));alert.addButton(withTitle:L("取消"))
         guard alert.runModal() == .alertFirstButtonReturn else {return}
         preferences.archiveRoot=url.path;savePreferences()
@@ -32,7 +32,7 @@ import AppKit
         }
         let alert = NSAlert()
         alert.messageText = L("移至 NAS 并直接游玩")
-        alert.informativeText = L("校验后移除本地运行文件。游戏直接从 NAS 加载资源。存档、启动程序副本和构建缓存保留在 Mac。") + "\n\n" + url.path
+        alert.informativeText = L("校验后移除本地运行文件，游戏直接从 NAS 加载。存档保留在 Mac。") + "\n\n" + url.path
         let option = NSButton(checkboxWithTitle:sourceTransferLabel(game),target:nil,action:nil)
         option.state = .off
         option.sizeToFit()
@@ -50,7 +50,7 @@ import AppKit
         guard !executionBusy,queue.isEmpty,game.playingFromNAS==true,(game.localManagedSourceSize ?? 0)>0 else {return}
         let alert=NSAlert()
         alert.messageText=L("将托管源文件移至 NAS")
-        alert.informativeText=sourceTransferLabel(game)+"\n"+L("未来的构建将在 Mac 上运行，并从此游戏已登记的 NAS 目录读取源文件。")
+        alert.informativeText=sourceTransferLabel(game)+"\n"+L("以后的构建将从 NAS 读取源文件。")
         alert.addButton(withTitle:L("将托管源文件移至 NAS"))
         alert.addButton(withTitle:L("取消"))
         guard alert.runModal() == .alertFirstButtonReturn else {return}
