@@ -109,7 +109,7 @@ struct ContentView: View {
                                     let runtime = game.runtimeVersionLabel
                                     Text(runtime.map { String(format:L("运行版本 %@"),$0) } ?? (game.display.isEmpty ? L("版本待识别") : game.display))
                                         .font(.caption).foregroundStyle(.secondary)
-                                    if let retail = game.importedRetailVersion {
+                                    if let retail = game.importedRetailVersion, runtime?.hasSuffix(retail.internalVersion) != true {
                                         let format = retail.isUpdate ? L("已导入更新 %@") : L("已导入本体 %@")
                                         let label = String(format:format,retail.value) + " · " + retail.internalVersion
                                         Text(retail.fromFilename ? label + " · " + L("来自文件名") : label)
@@ -175,12 +175,51 @@ struct GameDetail: View {
         }
         return ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file)
     }
+    private func detailRow(_ title:String,_ value:String,monospaced:Bool=false,help:String?=nil) -> some View {
+        GridRow {
+            Text(L(title)).font(.caption).foregroundStyle(.secondary).gridColumnAlignment(.leading)
+            Text(value).font(monospaced ? .callout.monospaced() : .callout).lineLimit(3).truncationMode(.middle)
+                .textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+        }.help(help ?? "")
+    }
+    /// File names when the sources are kept, otherwise where they went.
+    private var sourceSummary:(value:String,help:String?) {
+        let names = game.packages.compactMap { $0.sourceFilename }.filter { !$0.isEmpty }
+            .reduce(into:[String]()) { names, name in if !names.contains(name) {names.append(name)} }
+        let nas = game.sourcesOnNAS == true
+        if !names.isEmpty { return (names.joined(separator:"\n") + (nas ? " · " + L("位于 NAS") : ""), names.joined(separator:"\n")) }
+        if nas { return (L("位于 NAS"),nil) }
+        if game.packages.isEmpty { return (L("未保留"),L("已编译游戏无需源文件即可游玩。添加更新或 DLC 前需重新导入源文件。")) }
+        return (L("未记录"),nil)
+    }
+    /// Every engine the game's builds were made with, named the same way for every game.
+    private var engineSummary:(value:String,help:String?) {
+        var lines:[String] = []; var help:[String] = []
+        if let engine = game.offlineEngineStatus, game.offlineFromOnline != true {
+            lines.append("nxnative " + engine.revisionSummary)
+            let full = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
+            if !full.isEmpty { help.append(full.joined(separator:" → ")) }
+            else { help.append(L("此版本准备时尚未记录引擎版本。")) }
+        }
+        if game.onlineReady == true {
+            lines.append("Nextendo " + (game.onlineEngineVersion ?? L("未记录")))
+            if let update = game.nextendoEngineUpdate { help.append(String(format:L("Nextendo %@ 可用。重新准备联机版本即可使用。"),update)) }
+        }
+        return (lines.isEmpty ? "—" : lines.joined(separator:"\n"), help.isEmpty ? nil : help.joined(separator:"\n"))
+    }
+    /// "1.8.0 · v917504", as in the header. A NUP's file name carries its update's version,
+    /// so a version read from the name is only trusted for updates.
+    private func packageVersion(_ package:NSPPackage) -> String {
+        let code = "v\(package.version)"
+        guard let retail = package.retailVersion, !retail.fromFilename || package.type == "update" else { return code }
+        return retail.value + " · " + code
+    }
     private func exactSize(_ bytes:Int64) -> String {bytes.formatted() + " " + L("字节")}
     private func storageField(_ title:String,bytes:Int64?,help:String="") -> some View {
         HStack {
             Text(L(title))
             Spacer()
-            Text(bytes.map {ByteCountFormatter.string(fromByteCount:$0,countStyle:.file)} ?? L("无法读取"))
+            Text(bytes.map { $0 == 0 ? "—" : ByteCountFormatter.string(fromByteCount:$0,countStyle:.file)} ?? L("无法读取"))
                 .monospacedDigit()
         }.font(.caption).help(help.isEmpty ? "" : L(help))
     }
@@ -203,12 +242,8 @@ struct GameDetail: View {
                 Label(L("nxnative 引擎可更新"),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
                     .help(L("重新准备游戏即可使用新版 nxnative。当前版本仍可启动。"))
             }
-            if game.sourceKind=="dump" {
-                Label(L("已解包游戏 · 仅 Mac · 实验性"),systemImage:"desktopcomputer").font(.caption).foregroundStyle(.secondary)
-            }
-            if game.sourceKind=="nup" {
-                Label(L("NUP 游戏 · 仅 Mac · 实验性"),systemImage:"desktopcomputer").font(.caption).foregroundStyle(.secondary)
-            }
+            Label(L(["dump":"已解包游戏 · 仅 Mac · 实验性","nup":"NUP 游戏 · 仅 Mac · 实验性"][game.sourceKind ?? ""] ?? "Switch 游戏包"),
+                  systemImage:game.sourceKind == nil ? "shippingbox" : "desktopcomputer").font(.caption).foregroundStyle(.secondary)
             if game.ready==true {
                 launchButton
             } else if game.archived==true {
@@ -232,25 +267,11 @@ struct GameDetail: View {
             }
             DisclosureGroup(isExpanded:$detailsExpanded) {
                 VStack(alignment:.leading,spacing:10) {
-                    // Imported file names read better than the hex ID, which stays in the tooltip.
-                    let sourceNames = game.packages.compactMap { $0.sourceFilename }.filter { !$0.isEmpty }
-                        .reduce(into:[String]()) { names, name in if !names.contains(name) {names.append(name)} }
-                    GameDetailField(title:sourceNames.isEmpty ? "Title ID" : "源文件名",value:sourceNames.isEmpty ? game.id : sourceNames.joined(separator:"\n"),
-                                    monospaced:sourceNames.isEmpty,help:game.id)
-                    if game.sourcesOnNAS == true {
-                        Label(L("源文件位于 NAS"),systemImage:"externaldrive").font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack(alignment:.top,spacing:16) {
-                        if let engine = game.offlineEngineStatus {
-                            let fullRevisions = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
-                            GameDetailField(title:"nxnative",value:engine.revisionSummary,monospaced:engine.builtRevision != nil)
-                                .help(fullRevisions.joined(separator:" → "))
-                        }
-                        // The engine the online build was compiled with; builds from before engine versioning have none.
-                        if game.onlineReady==true {
-                            GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil,
-                                            help:game.nextendoEngineUpdate == nil ? nil : "已有新版 Nextendo 引擎。重新准备联机版本即可使用。")
-                        }
+                    // The same three rows for every game, whatever was recorded for it.
+                    Grid(alignment:.leadingFirstTextBaseline,horizontalSpacing:12,verticalSpacing:8) {
+                        detailRow("标题 ID",game.id,monospaced:true)
+                        detailRow("源文件",sourceSummary.value,help:sourceSummary.help)
+                        detailRow("引擎",engineSummary.value,help:engineSummary.help)
                     }
                     if let engine = game.offlineEngineStatus {
                         if engine.change == .update, let highlight = engine.highlight {
@@ -264,10 +285,6 @@ struct GameDetail: View {
                         Label(L("准备条件未满足"),systemImage:"exclamationmark.triangle").font(.subheadline).foregroundStyle(.orange)
                             .help(L("当前 nxnative 配置要求指定版本及着色器素材；这与 DLC 或本体是否完整无关。"))
                         ForEach(game.missing ?? [],id:\.self){Text(L($0)).font(.caption)}
-                    }
-                    if (game.ready==true || game.archived==true),game.packages.isEmpty {
-                        Label(L("未保留源文件"),systemImage:"doc.badge.ellipsis").font(.caption).foregroundStyle(.secondary)
-                            .help(L("已编译游戏无需源文件即可游玩。添加更新或 DLC 前需重新导入源文件。"))
                     }
                     if (game.ready==true || game.archived==true),!game.packages.isEmpty,!(game.buildMissing ?? []).isEmpty {
                         Label(L("重新构建所需内容"),systemImage:"hammer").font(.caption).foregroundStyle(.secondary)
@@ -284,7 +301,7 @@ struct GameDetail: View {
                                         HStack(alignment:.firstTextBaseline,spacing:8){
                                             Text(package.kindName)
                                             Spacer(minLength:8)
-                                            Text(package.display.isEmpty ? "v\(package.version)" : package.display).monospacedDigit()
+                                            Text(packageVersion(package)).monospacedDigit()
                                                 .help(package.titleId)
                                         }.font(.callout.weight(.medium))
                                         let contentLabel = L(package.contentSizeKind=="archives" ? "内容归档" : "展开内容")
@@ -295,7 +312,7 @@ struct GameDetail: View {
                                         } else if let size=package.contentSize {
                                             Text(contentLabel + " · " + packageSize(size)).font(.caption).foregroundStyle(.secondary).help(exactSize(size))
                                         } else {
-                                            Text(L("内容大小未知")).font(.caption).foregroundStyle(.secondary)
+                                            Text(L(game.sourcesOnNAS == true ? "位于 NAS" : "内容大小未知")).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }.frame(maxWidth:.infinity,alignment:.leading)
                                 }
@@ -391,7 +408,9 @@ struct GameDetail: View {
                 .glassEffect(.regular.tint(Brand.accent).interactive(),in:.capsule)
                 .opacity(locked ? 0.45 : 1)
             } else {
-                primaryLaunchButton().buttonStyle(.glassProminent)
+                primaryLaunchButton().buttonStyle(.plain).foregroundStyle(.white).frame(minHeight:29)
+                    .glassEffect(.regular.tint(Brand.accent).interactive(),in:.capsule)
+                    .opacity(locked ? 0.45 : 1)
             }
         }
         .controlSize(.large)
@@ -603,19 +622,6 @@ struct GameDetail: View {
         }
     }
     private var toolDivider:some View {Divider().padding(.leading,44)}
-}
-private struct GameDetailField:View {
-    let title:String
-    let value:String
-    var monospaced=false
-    /// Explanation shown as a tooltip; source text, translated here.
-    var help:String?=nil
-    var body:some View {
-        VStack(alignment:.leading,spacing:4) {
-            Text(L(title)).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            Text(value).font(monospaced ? .callout.monospaced().weight(.medium) : .callout.weight(.medium)).textSelection(.enabled)
-        }.frame(maxWidth:.infinity,alignment:.leading).help(help.map {L($0)} ?? "")
-    }
 }
 private struct GameToolCardStyle:ViewModifier {
     func body(content:Content)->some View {

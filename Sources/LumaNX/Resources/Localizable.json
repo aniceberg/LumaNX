@@ -3512,10 +3512,6 @@
     "en": "Managed source files moved to the NAS."
   },
   {
-    "source": "源文件位于 NAS",
-    "en": "Sources on NAS"
-  },
-  {
     "source": "游戏已移至 NAS，可直接启动。",
     "en": "Game moved to the NAS and ready to launch."
   },
@@ -4116,10 +4112,6 @@
     "en": "Restored games launch without recompiling."
   },
   {
-    "source": "未保留源文件",
-    "en": "Source files not kept"
-  },
-  {
     "source": "源文件按容器计数一次。",
     "en": "Each source container is counted once."
   },
@@ -4288,10 +4280,6 @@
     "en": "Read NSP metadata ({0}/{1})"
   },
   {
-    "source": "源文件名",
-    "en": "Source file"
-  },
-  {
     "source": "自动下载缺失的封面",
     "en": "Download missing cover art"
   },
@@ -4330,5 +4318,33 @@
   {
     "source": "无法读取此图片。请选择 JPEG 或 PNG 文件。",
     "en": "Could not read this image. Choose a JPEG or PNG file."
+  },
+  {
+    "source": "Switch 游戏包",
+    "en": "Switch game package"
+  },
+  {
+    "source": "标题 ID",
+    "en": "Title ID"
+  },
+  {
+    "source": "引擎",
+    "en": "Engine"
+  },
+  {
+    "source": "位于 NAS",
+    "en": "On NAS"
+  },
+  {
+    "source": "未保留",
+    "en": "Not kept"
+  },
+  {
+    "source": "此版本准备时尚未记录引擎版本。",
+    "en": "This build was prepared before engine versions were recorded."
+  },
+  {
+    "source": "Nextendo %@ 可用。重新准备联机版本即可使用。",
+    "en": "Nextendo %@ is available. Prepare the online version again to use it."
   }
 ]
