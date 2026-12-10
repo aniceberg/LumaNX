@@ -6,9 +6,9 @@ from inspect import signature
 from core import *
 from library import requirements, inspect
 import milestones as ms
-import online
 import managed_sources
 import mario_kart_world as mkw
+from legacy_runtime import legacy_runtime
 from shader_artifacts import generate_tables, validate_library
 
 class ShaderProgress:
@@ -161,13 +161,30 @@ def refresh_engine(c,root,tc):
     if repo.exists(): shutil.rmtree(repo)
     tmp.rename(repo)
 
+def keep_bundled_shader_lock(c, repo):
+    """Keep the engine's own lock when this Mac's tools are the ones it names.
+
+    A Mac build leaves the iPhone Metal compiler out of its private lock. That changes the
+    chain version and no Mac shader, and would hide the offline libraries built from the same tools.
+    """
+    if not (repo/'dm/gfx/nvn/msl_image.h').is_file(): return False
+    name = 'dm/gfx/tools/dmsh_chain.lock'
+    rows = lambda path: dict(l.split('\t',1) for l in path.read_text().splitlines() if '\t' in l and not l.startswith('#'))
+    try: shipped, actual = rows(Path(c.engine)/name), rows(Path(repo)/name)
+    except (OSError,ValueError): return False
+    if 'metal_macosx' not in actual or 'missing' in actual.values(): return False
+    if any(shipped.get(k) != v for k,v in actual.items()) or set(shipped)-set(actual)-{'metal_iphoneos'}: return False
+    shutil.copyfile(Path(c.engine)/name, Path(repo)/name)
+    return True
+
 def chain_tools(c,repo,env,root):
     # Tool changes produce a new private lock, chain, shader output, c1 table and host together.
     lock_tool=repo/'dm/gfx/tools/tool_lock.py'
     if not lock_tool.is_file(): lock_tool=repo/'dm/gfx/tools/dmsh_chain.py'
     c.run([sys.executable,lock_tool,'--update-lock'],root/'logs/toolchain.log',env)
-    if env.get('DM_MAC_ONLY') == '1' and online.keep_lock(c,repo):
-        c.run([sys.executable,repo/'dm/gfx/tools/dmsh_chain.py','--header'],root/'logs/toolchain.log',env); return
+    if env.get('DM_MAC_ONLY') == '1' and keep_bundled_shader_lock(c,repo):
+        c.run([sys.executable,repo/'dm/gfx/tools/dmsh_chain.py','--header'],root/'logs/toolchain.log',env)
+        return
     c.run([sys.executable,repo/'dm/gfx/tools/dmsh_chain.py','--header'],root/'logs/toolchain.log',env)
     c.run([sys.executable,lock_tool,'--check-tools'],root/'logs/toolchain.log',env)
     lock=repo/'dm/gfx/tools/dmsh_chain.lock'
@@ -207,7 +224,6 @@ def container_runner(c, g, images=False):
 
 
 def prepare(c,g,target='macos'):
-    if online.enabled(c) and target!='macos': raise Failure('Nextendo 联机目前仅支持 Mac。')
     if g.get('sourceKind') in ('dump','nup') and target!='macos':
         raise Failure('NUP 与已解包游戏目前仅支持 Mac 运行，尚未开放 IPA 导出。')
     from engine import inspect_source
@@ -233,8 +249,7 @@ def prepare(c,g,target='macos'):
         from ipa import environment
         env=environment(c,env)[0]
     chain_tools(c,repo,env,root)
-    if online.enabled(c): online.toolchain(c,repo,env)
-    elif target == 'macos':
+    if target == 'macos':
         from offline_engine import bundled_revision
         # Provenance is recorded after computing the cache key.
         if revision := bundled_revision(c, info):
@@ -327,8 +342,8 @@ def release_version_fields(packages, internal_version, profile_display):
     return result
 
 
-def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shared=None):
-    dst=online.game_root(c,gp.id); releases=dst/'releases'; releases.mkdir(parents=True,exist_ok=True)
+def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None):
+    dst=c.library/'games'/gp.id; releases=dst/'releases'; releases.mkdir(parents=True,exist_ok=True)
     stage=dst/'install.partial'; shutil.rmtree(stage,ignore_errors=True); stage.mkdir()
     def cp(src,name):
         if src and Path(src).exists(): clone_tree(src,stage/name,c.progress)
@@ -336,28 +351,21 @@ def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shar
     else: cp(romfs,'romfs')
     cp(modules,'modules')
     mkw_update = gp.id==mkw.TITLE and gp.get('package')==mkw.INTERNAL
-    if online.enabled(c):
-        display=gp.builds()[gp.get('package')]['display']
-        online.install(root,stage,display,gp.get('name') or gp.id,patch_free=mkw_update or (gp.id!=mkw.TITLE and online.unpatched(gp.id,display)))
     cp(aoc,'aoc')
     from runtime_payload import copy_shaders
-    loose=online.enabled(c) and not online.reads_images(repo)
-    if shared: online.copy_shared(c,shared,stage)
-    elif loose: online.copy_shaders(c,shader,stage/'shaders',chain_of(repo,gp),gp.get('graphics','nvn'))
-    else: copy_shaders(c,shader,stage/'shaders',chain_of(repo,gp),gp.get('graphics','nvn'))
+    copy_shaders(c,shader,stage/'shaders',chain_of(repo,gp),gp.get('graphics','nvn'))
     clone(host,stage/'dmhost'); os.chmod(stage/'dmhost',0o755)
     (stage/'profile').mkdir(exist_ok=True)
     for name in ('shader_map.tsv', 'pso_manifest.tsv', 'pso_manifest.tsv.gz'):
         if gp.table(name).exists() and not (stage/'profile'/name).exists(): clone(gp.table(name),stage/'profile'/name)
     chain=chain_of(repo,gp)
     own=read(root/'identity.json',{}).get('preparation',{}).get('mode')=='derived'
-    if shared: pass
-    elif own and gp.get('graphics','nvn')=='nvn':
+    if own and gp.get('graphics','nvn')=='nvn':
         from derived import validate_tables
         validate_tables(shader,gp,chain)
         for name in ('c1_full.tsv','cb_extent.tsv'): clone(gp.table(name),stage/'profile'/name)
     elif gp.get('graphics','nvn') not in ('vulkan','gl'):
-        generate_tables(c,repo,(Path(shader) if loose else stage/'shaders')/('b-'+chain),lambda name:stage/'profile'/name,root/'logs/c1.log',c.env(gp.id,root))
+        generate_tables(c,repo,(stage/'shaders')/('b-'+chain),lambda name:stage/'profile'/name,root/'logs/c1.log',c.env(gp.id,root))
         if not (stage/'profile/c1_full.tsv').read_text().startswith('# chain b-'+chain+' '): raise Failure('着色器常量表版本不一致。')
     if font: cp(font, 'font')
     elif gp.id == '0400D4201C6EA000' and (repo / 'dm/tools/make_shared_fonts.py').is_file():
@@ -372,7 +380,7 @@ def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shar
         c.run([sys.executable,repo/'dm/tools/make_ext_font.py',stage/'font/nintendo_ext.ttf'],root/'logs/font.log',c.env(gp.id,root))
     manifest={'schema':1,'gameId':gp.id,'engine':read(root/'identity.json',{}).get('tools',{}).get('engine','external'),'cacheKey':key,'sourceHashes':read(root/'identity.json',{}).get('sources',[]),'chain':chain,'graphics':gp.get('graphics','nvn'),'version':gp.builds()[gp.get('package')]['display'],'inputConfig':read(root/'identity.json',{}).get('tools',{}).get('inputConfig',False),'created':time.time(),'preparationMode':'derived' if own else 'registered','pipeline':read(root/'identity.json',{}).get('pipeline')}
     manifest.update(release_version_fields(c.game()['packages'], gp.get('package'), manifest['version']))
-    if not online.enabled(c) and (revision := read(root/'identity.json',{}).get('offlineEngine')):
+    if revision := read(root/'identity.json',{}).get('offlineEngine'):
         manifest['offlineEngine'] = revision
     if mkw_update:
         manifest.update(retailVersion=mkw.RETAIL,retailVersionSource='profile')
@@ -380,27 +388,16 @@ def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shar
     from compressed_assets import host_supports
     capable=host_supports(stage/'dmhost')
     manifest['assetCompressionReader']=1 if capable else 0
-    # The online engine has no compressed-asset reader.
-    requested=not online.enabled(c) and bool(c.game().get('assetCompressionRequested',False))
+    requested=bool(c.game().get('assetCompressionRequested',False))
     if requested:
         if not capable:raise Failure('This engine cannot read compressed assets. Use a compression-capable bundled engine or turn compression off.')
         from asset_storage import convert_files
         convert_files(c,stage,True)
     manifest['assetCompression']=requested
-    if online.enabled(c):
-        if not loose: manifest['onlineImageReader']=True
-        if (version:=online.engine_version(c.engine)): manifest['nextendoEngineVersion']=version
-        host_bytes=(stage/'dmhost').read_bytes()
-        if b'DM_NEXTENDO_CREDENTIAL_PIPE\0' in host_bytes:
-            manifest['nextendoCredentialPipe']=True
-            # Hosts that read renewed credentials while the game runs (online.CREDENTIAL_STREAM).
-            if online.CREDENTIAL_STREAM in host_bytes: manifest['nextendoCredentialStream']=True
     manifest['artifacts']=runtime_inventory(c,stage)
-    if shared and any(manifest['artifacts']['files'].get(name) != expected for name,expected in shared[1].items()):
-        raise Failure('复用的着色器在复制时发生改变，请重新准备游戏。')
     atomic(stage/'manifest.json',manifest)
     validate_runtime(stage,gp)
-    if online.enabled(c) or (dst/'current').exists():
+    if (dst/'current').exists() or legacy_runtime(c,gp.id):
         from recovery import snapshot
         snapshot(c,gp.id,'beforeVersionChange',optional=True)
     c.check()
@@ -452,17 +449,6 @@ def build(c,target='macos'):
         logs=root/'logs'; logs.mkdir(exist_ok=True); st=Stages(c,root,getattr(c,'buildGraph',None),getattr(c,'legacyStageInputs',None))
         strategy=read(root/'identity.json',{}).get('preparation',{})
         own=strategy.get('mode')=='derived'
-        documented=online.enabled(c) and g['id']!=mkw.TITLE and not own and online.unpatched(gp.id,gp.builds()[gp.get('package')]['display'])
-        patch_free=online.enabled(c) and (mkw.update_selected(g) or documented)
-        if patch_free:
-            if c.r.get('nextendoNetworkConfigVerified') is not True:
-                raise Failure('请在 LumaNX 中登录 Nextendo 并验证联机配置。' if documented else '请在 LumaNX 中登录 Nextendo 并验证 Mario Kart World 联机配置。')
-            row={'protocol':'npln'}
-        elif online.enabled(c):
-            c.begin('验证 Nextendo 游戏目录')
-            catalog=online.game_catalog(repo,root)
-            version=None if own else gp.builds()[gp.get('package')]['display']
-            row=online.policy(catalog,gp.id,version)
         versions=strategy.get('versions') or list(dict.fromkeys(gp.words('shader_versions',gp.get('package'))+[gp.get('package')]))
         capture_gl=gp.get('shader_glslc_capture','off')=='on'; capture_vk=gp.get('shader_vk_capture','off')=='on'; vk=gp.get('graphics','nvn')=='vulkan'
         ms.plan(c,g,target,versions,gp,read(root/'identity.json',{}))
@@ -535,29 +521,11 @@ def build(c,target='macos'):
         # nxnative needs captured runtime NROs to read some RomFS archive indexes.
         if nro_dir := verified_captured_nros(c, up, patched):
             env = dict(env, DM_NRO_DIR=str(nro_dir))
-        if online.enabled(c):
-            c.begin('准备 Nextendo 联机组件')
-            if patch_free:
-                version=mkw.RETAIL if not documented else gp.builds()[gp.get('package')]['display']
-            elif own:
-                version=gp.builds()[gp.get('package')]['display']
-                row=online.policy(catalog,gp.id,version)
-            online.services(c,repo,root,gp,version,row)
-            if not patch_free: online.variant(c,up,repo,root,selected,env,gp,row.get('protocol'))
-        reuse=(lambda:online.reusable_shaders(c,repo,g,gp,env)) if target=='macos' else None
-        shared=reuse() if reuse and not own else None
         if own:
             gp=derived.refine_profile(st,up,repo,root,env,gp,selected,patched)
             if st.graph: st.graph.profile=gp
-            sh,shared=derived.shaders(c,st,up,repo,root,env,gp,selected,patched,dirs,sources_info,target,reuse)
-        if shared:
-            if not own: sh=root/'shader'
-            for milestone in ('capture_gl','capture_vk','extract','shaders'):
-                if any(item['id']==milestone for item in c.milestones):
-                    ms.enter(c,milestone)
-                    ms.cached(c)
-            c.emit('cache','已复用经过校验的着色器，无需重新编译。',done=1,total=1)
-        elif not own:
+            sh=derived.shaders(c,st,up,repo,root,env,gp,selected,patched,dirs,sources_info,target)
+        else:
             if capture_gl: st.run('采集运行时 GLSLC 着色器',[selected/'glslc_capture'],lambda:up.capture_glslc(repo,dirs,gp.get('package'),patched,root,env,logs,gp),milestone='capture_gl')
             if capture_vk: st.run('采集运行时 Vulkan 着色器',[selected/'vk_capture'],lambda:up.capture_vk(repo,selected,patched,root,env,logs,gp) if hasattr(up,'capture_vk') else up.capture_shaders(repo,selected,patched,root,env,logs,gp,'vk'),milestone='capture_vk')
             sh=root/'shader'; sh.mkdir(exist_ok=True)
@@ -637,10 +605,9 @@ def build(c,target='macos'):
             ms.record(c);return result
         st.run('编译 Mac 主程序',[root/'tools/dmhost'],lambda:compile_host(c,up,repo,env,root,gp),milestone='host')
         ms.enter(c,'install')
-        current=online.game_root(c,g['id'])/'current'
+        current=c.library/'games'/g['id']/'current'
         ready=read(current/'manifest.json',{})
-        # Signed adapters and routes can change under the same key.
-        if not online.enabled(c) and ready.get('cacheKey')==key and ready.get('artifacts'):
+        if ready.get('cacheKey')==key and ready.get('artifacts'):
             try:
                 from incremental import runtime_inventory
                 validate_runtime(current,gp)
@@ -650,7 +617,7 @@ def build(c,target='macos'):
                 ms.cached(c);c.emit('cache','已验证并复用完成阶段',done=1,total=1)
                 ms.record(c);return {'path':str(current.resolve()),'cacheKey':key,'version':read(current/'manifest.json')['version']}
         from derived import romfs_source
-        result=install(c,root,repo,gp,key,root/'tools/dmhost',romfs_source(selected),patched,sh if gp.get('graphics','nvn') in ('vulkan','gl') else sh/'cache',aoc,shared=shared)
+        result=install(c,root,repo,gp,key,root/'tools/dmhost',romfs_source(selected),patched,sh if gp.get('graphics','nvn') in ('vulkan','gl') else sh/'cache',aoc)
         ms.record(c)
         return result
 
@@ -707,22 +674,18 @@ def launch(c):
     from toolchain import require_launch_environment
     require_launch_environment(c)
     with c.lock('execution'):
-        g=c.game(); slot_root=online.game_root(c,g['id']); current=slot_root/'current'
-        # Offline order: a local offline build, then the online build with networking off, then the NAS.
-        shared=None if online.enabled(c) or current.exists() else online.offline_runtime(c,g['id'])
-        # An online build moved to the NAS plays from there in both modes, like an offline one.
-        nas_online=(g.get('nasRuntime') or {}).get('slot')==online.SHARED
-        if online.enabled(c) and (current.exists() or not nas_online or online.slot(c)!=online.SHARED): runtime,host,modules=current,current/'dmhost',current/'modules'
-        elif shared: runtime,host,modules,slot_root=shared,shared/'dmhost',shared/'modules',c.library/'games'/g['id']/online.SHARED
+        g=c.game(); slot_root=c.library/'games'/g['id']; current=slot_root/'current'
+        legacy = None if current.exists() else legacy_runtime(c,g['id'])
+        if legacy:
+            runtime,host,modules=legacy,legacy/'dmhost',legacy/'modules'
+            slot_root=legacy.parent.parent
         else:
             from nas_play import launch_paths, slot_root as nas_slot_root
             runtime,host,modules=launch_paths(c,g,current)
             if runtime!=current: slot_root=nas_slot_root(c,g['id'],g['nasRuntime'])
-        if runtime in (current,shared): validate_runtime(runtime)
+        if runtime in (current,legacy): validate_runtime(runtime)
         c.begin('游戏运行中',1,1)
-        # The online build keeps its own pipeline cache in either mode.
         save=c.library/'saves'/g['id']; temp=c.library/'temp'/g['id']; pso=slot_root/'pso_user/pipelines.tsv'
-        if online.enabled(c): online.seed_pipelines(c,g['id'],pso.parent)
         for p in (save,temp,pso.parent): p.mkdir(parents=True,exist_ok=True)
         config=c.r.get('inputConfig') or read(c.library/'mappings'/f"{g['id']}.json") or read(c.private/'default-input.json')
         if read(runtime/'manifest.json',{}).get('inputConfig') is False: config=None
@@ -733,27 +696,12 @@ def launch(c):
         env=c.env(g['id'],temp); env.update(DM_WINDOW='1',DM_AUDIO='1',DM_LANG=language,DM_ROMFS=str(runtime/'romfs'),DM_SAVE=str(save),DM_TEMP=str(temp),DM_AOC_DIR=str(runtime/'aoc'),DM_FONT_DIR=str(runtime/'font'),DM_MSL_DIR=str(runtime/'shaders'),DM_NVN_SHMAP=str(runtime/'profile/shader_map.tsv'),DM_PSO_USER=str(pso))
         if (runtime/'romfs.img').is_file(): env['DM_ROMFS']=str(runtime/'romfs.img')
         env['DM_ASSET_ZSTD_LIBRARY']=str(c.runtime/'lib/libzstd.1.dylib')
-        if online.enabled(c): env.update(online.runtime_env(c,runtime,g['id'],config_root=host.parent))
         if cfg: env['DM_INPUT_CONFIG']=str(cfg)
         # Always override inherited state; native controller policy is independent
         # of the optional keyboard/mouse mapping interface. Missing file = labels.
         env['DM_CONTROLLER_LAYOUTS']=str(c.private/'controller-layouts.json')
         log=c.private/'logs'/f'game-{g["id"]}.log'
-        env.pop('DM_NEXTENDO_CREDENTIAL_PIPE',None)
-        if online.enabled(c) and c.r.get('credentialPipe') is True and read(runtime/'manifest.json',{}).get('nextendoCredentialPipe') is True:
-            env['DM_NEXTENDO_CREDENTIAL_PIPE']='1'
-            # LumaNX keeps the pipe open and sends renewed credentials; an older host gets only the first.
-            stream=read(runtime/'manifest.json',{}).get('nextendoCredentialStream') is True
-            launch_options={'stdin':sys.stdin.buffer if stream else online.first_credential_pipe(sys.stdin.buffer)}
-        else:
-            if online.enabled(c) and c.r.get('credentialPipe') is True:
-                sys.stdin.close()
-            launch_options={}
-        shown=set()
-        def error_screen(line):
-            code=online.game_error_code(line)
-            if code and code not in shown and len(shown)<16: shown.add(code); c.emit('gameError',code=code)
-        try: c.run([host,modules],log,env,cwd=temp,on_line=error_screen,**launch_options)
+        try: c.run([host,modules],log,env,cwd=temp)
         except Failure as error:
             with log.open('rb') as f:
                 f.seek(max(0,log.stat().st_size-16384)); tail=f.read().decode(errors='replace')

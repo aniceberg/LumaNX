@@ -26,12 +26,10 @@ def macho(p):
 
 
 def copy_swift_resources(binaries, resources):
-    bundles = sorted(pathlib.Path(binaries).glob('LumaNX_*.bundle'))
-    required = {'LumaNX_LumaNX.bundle', 'LumaNX_NextendoCore.bundle'}
-    if not required.issubset({p.name for p in bundles}):
-        raise RuntimeError('Swift app and Nextendo resource bundles are required.')
-    for bundle in bundles:
-        shutil.copytree(bundle, pathlib.Path(resources)/bundle.name)
+    bundle = pathlib.Path(binaries) / 'LumaNX_LumaNX.bundle'
+    if not bundle.is_dir():
+        raise RuntimeError('The Swift app resource bundle is required.')
+    shutil.copytree(bundle, pathlib.Path(resources)/bundle.name)
 
 
 def audit(root):

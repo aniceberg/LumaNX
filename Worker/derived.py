@@ -148,7 +148,7 @@ def seal_profile(st,gp):
     atomic(st.file,st.saved)
 
 
-def shaders(c,st,up,repo,root,env,gp,selected,patched,dirs,sources,target,reuse=None):
+def shaders(c,st,up,repo,root,env,gp,selected,patched,dirs,sources,target):
     if st.graph: st.graph.decoder=any(sources.get(k,(False,))[0] for k in ('oodle_packs','ue_legacy'))
     logs=root/'logs';sh=root/'shader';sh.mkdir(exist_ok=True)
     graphics=sources['graphics'][0]
@@ -176,8 +176,6 @@ def shaders(c,st,up,repo,root,env,gp,selected,patched,dirs,sources,target,reuse=
         st.run('提取并核对着色器',[sh/'pkg',*[gp.table(t) for t in TABLES]],lambda:up.split_shaders(
             sys.executable,repo,[romfs_source(d) for d in dirs.values()],[d/'ExeFS/main' for d in dirs.values()],
             sh/'pkg',env,logs,gp,provisional=True,oodle=oodle,**addons),milestone='extract')
-        if reuse and (shared := reuse()):
-            return sh,shared
         outputs=[sh/'cache',gp.table('c1_full.tsv'),gp.table('cb_extent.tsv')]+([sh/'ios'] if target=='ios' else [])
         def nvn():
             up.build_shaders(sys.executable,repo,sh,repo/'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate',env,logs,gp,mac=target=='macos')
@@ -187,7 +185,7 @@ def shaders(c,st,up,repo,root,env,gp,selected,patched,dirs,sources,target,reuse=
                 validate_shaders(sh/'ios',gp,repo)
         st.run('转换并编译 Metal 着色器',outputs,nvn,milestone='shaders')
         validate_tables(sh/'cache',gp,chain_of(repo,gp))
-    return sh,None
+    return sh
 
 
 def validate_tables(cache,gp,chain):

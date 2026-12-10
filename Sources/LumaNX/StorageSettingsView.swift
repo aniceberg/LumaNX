@@ -18,11 +18,10 @@ struct StorageReport: Codable {
 }
 
 extension Store {
-    private var storageRequest: [String:Any] { ["onlineEngineDir":preferences.onlineEngineDir ?? ""] }
 
     func loadStorage(completion: @escaping (StorageReport?) -> Void) {
         let libraryId = preferences.libraryId
-        worker("storageReport", extra:storageRequest, visible:false) { result in
+        worker("storageReport", visible:false) { result in
             guard libraryId == self.preferences.libraryId else { return }
             completion(Self.decode(StorageReport.self,result))
         }
@@ -31,7 +30,7 @@ extension Store {
     func cleanStorage(completion: @escaping () -> Void) {
         guard !executionBusy, queue.isEmpty else { error = "请先结束游戏及准备任务，再清理存储空间。"; return }
         let libraryId = preferences.libraryId
-        var request = storageRequest; request["dryRun"] = false
+        let request = ["dryRun":false]
         executionTask = worker("storageCleanup", extra:request) { result in
             guard libraryId == self.preferences.libraryId else { return }
             let freed = (result["bytes"] as? NSNumber)?.int64Value ?? 0

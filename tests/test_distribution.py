@@ -76,7 +76,7 @@ if __name__ == '__main__':
 
 
 class SwiftResourcePackagingTests(unittest.TestCase):
-    def test_app_and_nextendo_contract_bundles_are_both_packaged(self):
+    def test_only_app_resources_are_packaged(self):
         from package import copy_swift_resources
         with tempfile.TemporaryDirectory() as directory:
             root=pathlib.Path(directory);binaries=root/'bin';resources=root/'resources';resources.mkdir()
@@ -84,5 +84,5 @@ class SwiftResourcePackagingTests(unittest.TestCase):
                 bundle=binaries/name;bundle.mkdir(parents=True)
                 (bundle/'contract.json').write_text(name)
             copy_swift_resources(binaries,resources)
-            for bundle in binaries.iterdir():
-                self.assertEqual((resources/bundle.name/'contract.json').read_bytes(),(bundle/'contract.json').read_bytes())
+            self.assertEqual([bundle.name for bundle in resources.iterdir()], ['LumaNX_LumaNX.bundle'])
+            self.assertEqual((resources/'LumaNX_LumaNX.bundle/contract.json').read_text(), 'LumaNX_LumaNX.bundle')

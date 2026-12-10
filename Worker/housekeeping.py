@@ -152,19 +152,12 @@ def engine_copies(c, game_id, dry_run=False, doomed=()):
 
 
 def current_engines(c):
-    """Fingerprints this worker would use now (bundled and online)."""
+    """Fingerprints this worker would use now."""
     import contextlib
     from engine import inspect_source
     found = set()
     if c.engine is not None:
         with contextlib.suppress(Exception): found.add(inspect_source(c)['fingerprint'])
-    if c.r.get('onlineEngineDir'):
-        with contextlib.suppress(Exception):
-            from online import select_engine
-            saved = c.engine
-            try:
-                c.engine = select_engine(dict(c.r, network='nextendo')); found.add(inspect_source(c)['fingerprint'])
-            finally: c.engine = saved
     return found
 
 

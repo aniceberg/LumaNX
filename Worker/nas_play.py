@@ -49,9 +49,9 @@ def code_inventory(expected, online_slot):
     files = {name: item for name, item in inventory_files.items() if name == 'dmhost' or name.startswith('modules/')}
     directories = [name for name in expected['directories'] if name == 'modules' or name.startswith('modules/')]
     if online_slot:
-        from online import ROOTS
+        from legacy_runtime import LEGACY_ROOTS
         files.update((name, item) for name, item in inventory_files.items()
-                     if name in ('Info.plist', ROOTS) or name.startswith('online/'))
+                     if name in ('Info.plist', LEGACY_ROOTS) or name.startswith('online/'))
         directories.extend(name for name in expected['directories'] if name == 'online' or name.startswith('online/'))
         if 'Info.plist' not in files or 'online/routes.tsv' not in files:
             raise Failure(CODE_ERROR)
@@ -141,27 +141,26 @@ def share_folder(c, chosen):
 def slot_root(c, game_id, entry=None):
     """Local folder for a game's build slot.
 
-    The offline slot is the game folder. A NAS entry recorded with `slot` came from
-    the shared online build, which also plays offline (see build.launch).
+    The game folder is the default slot. Existing NAS records may identify a legacy shared runtime.
     """
     local = game_root(c, 'games', game_id)
     slot = (entry or {}).get('slot')
     if slot is None:
         return local
-    from online import SHARED
-    if slot != SHARED or (local / slot).is_symlink():
+    from legacy_runtime import LEGACY_SHARED_SLOT
+    if slot != LEGACY_SHARED_SLOT or (local / slot).is_symlink():
         raise Failure('The playable NAS runtime record is invalid. Publish the runtime again.')
     return local / slot
 
 
 def publishable_slot(c, game_id):
-    """The build to move: the local offline build, else the game's one online build."""
+    """Prefer the current runtime, with a fallback for existing shared builds."""
     local = game_root(c, 'games', game_id)
     if (local / 'current').is_symlink() and (local / 'current').exists():
         return local, None
-    from online import SHARED, offline_runtime
-    if offline_runtime(c, game_id) and not (local / SHARED).is_symlink():
-        return local / SHARED, SHARED
+    from legacy_runtime import LEGACY_SHARED_SLOT, legacy_runtime
+    if legacy_runtime(c, game_id):
+        return local / LEGACY_SHARED_SLOT, LEGACY_SHARED_SLOT
     return local, None
 
 
@@ -250,7 +249,7 @@ def publish(c):
             raise Failure(CODE_ERROR)
         _space(destination, expected)
         entry.update({key: manifest[key] for key in ('internalVersion', 'retailVersion', 'retailVersionSource',
-                                                     'nextendoEngineVersion', 'engine', 'offlineEngine') if key in manifest})
+                                                     'engine', 'offlineEngine') if key in manifest})
         if slot:
             entry['slot'] = slot
         previous = prior.get('id')
@@ -365,7 +364,7 @@ def restore_local(c):
     with c.lock('execution'), c.lock():
         game = c.game()
         entry = game.get('nasRuntime')
-        # An online build comes back into the online slot, where it plays in both modes.
+        # Restore older NAS runtimes to the slot recorded in their manifest.
         local = slot_root(c, game['id'], entry)
         current = local / 'current'
         if current.exists():

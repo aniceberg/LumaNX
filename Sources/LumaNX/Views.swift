@@ -21,7 +21,6 @@ struct ContentView: View {
                     Label(L("设置"),systemImage:"gearshape").tag("settings")
                 }.listStyle(.sidebar).scrollContentBackground(.hidden)
                 VStack(alignment:.leading,spacing:6) {
-                    NextendoLibraryStatus(model:store.nextendo)
                     AppUpdateFooter(updater:store.appUpdater)
                 }.font(.caption).padding(12).frame(maxWidth:.infinity,alignment:.leading).glassSurface(16).padding(.bottom,16)
             }.padding(.horizontal,12).navigationSplitViewColumnWidth(min:205,ideal:225,max:270)
@@ -64,11 +63,6 @@ struct ContentView: View {
                 Button(L("复制错误摘要")) {store.copyDiagnostic(diagnostic)}
             } else {Button(L("打开日志")) {store.reveal(store.diagnosticLogURL(nil))}}
         } message: {Text(store.failureMessage)}
-        // A second alert on its own view: SwiftUI presents one alert per view.
-        .background(Color.clear.alert(L("游戏显示了错误"),isPresented:Binding(get:{!store.showOnboarding && store.gameAlert != nil},set:{if !$0 {store.gameAlert=nil}}),presenting:store.gameAlert) { alert in
-            Button(L("打开错误说明")) { NSWorkspace.shared.open(alert.page); store.gameAlert=nil }
-            Button(L("知道了"),role:.cancel) { store.gameAlert=nil }
-        } message: { alert in Text(alert.message) })
         .overlay(alignment:.top) { if let notice = store.notice { HStack { Image(systemName:"checkmark.circle.fill").foregroundStyle(Brand.accent); Text(L(notice)); Button {store.notice=nil} label:{Image(systemName:"xmark")}.buttonStyle(.plain).accessibilityLabel(L("关闭提示")) }.padding().glassSurface().padding().task(id:notice) {
             do {try await Task.sleep(nanoseconds:6_000_000_000)} catch {return}
             if store.notice==notice {store.notice=nil}
@@ -165,7 +159,6 @@ struct GameDetail: View {
     let game:Game
     @State private var cleanKind="cache"
     @State private var confirmClean=false
-    @State private var confirmRebuild=false
     @State private var managementExpanded=false
     @State private var detailsExpanded=true
     private func packageSize(_ bytes:Int64) -> String {
@@ -195,15 +188,11 @@ struct GameDetail: View {
     /// Every engine the game's builds were made with, named the same way for every game.
     private var engineSummary:(value:String,help:String?) {
         var lines:[String] = []; var help:[String] = []
-        if let engine = game.offlineEngineStatus, game.offlineFromOnline != true {
+        if let engine = game.offlineEngineStatus {
             lines.append("nxnative " + engine.revisionSummary)
             let full = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
             if !full.isEmpty { help.append(full.joined(separator:" → ")) }
             else { help.append(L("此版本准备时尚未记录引擎版本。")) }
-        }
-        if game.onlineReady == true {
-            lines.append("Nextendo " + (game.onlineEngineVersion ?? L("未记录")))
-            if let update = game.nextendoEngineUpdate { help.append(String(format:L("Nextendo %@ 可用。重新准备联机版本即可使用。"),update)) }
         }
         return (lines.isEmpty ? "—" : lines.joined(separator:"\n"), help.isEmpty ? nil : help.joined(separator:"\n"))
     }
@@ -259,11 +248,6 @@ struct GameDetail: View {
                     Label(L("准备条件未满足"),systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                         .help((game.missing ?? []).map {L($0)}.joined(separator:"\n"))
                 }
-            }
-            if store.preferences.onlineEngineDir != nil, game.onlineReady==true, game.ready != true {
-                Button {store.launchOnline(game)} label:{Label(L("联机启动"),systemImage:"network")}
-                    .controlSize(.small)
-                    .disabled(store.executionBusy || !store.queue.isEmpty)
             }
             DisclosureGroup(isExpanded:$detailsExpanded) {
                 VStack(alignment:.leading,spacing:10) {
@@ -336,34 +320,7 @@ struct GameDetail: View {
         }.padding(16)
         }
         }
-        .onChange(of:game.id) {managementExpanded=false;detailsExpanded=true;confirmRebuild=false}
-        .onChange(of:store.preferences.libraryId) {confirmRebuild=false}
-        .onChange(of:store.preferences.library) {confirmRebuild=false}
-        .onChange(of:store.preferences.onlineEngineDir) {confirmRebuild=false}
-        .background {
-            let options = store.rebuildOptions(for:game)
-            Color.clear.alert(L("选择要重新准备的版本"),isPresented:$confirmRebuild) {
-                if options.choices.contains(.both) {
-                    Button(L("重新准备离线和联机版本")) {store.prepareAgain(game,choice:.both)}
-                        .keyboardShortcut(.defaultAction)
-                }
-                if options.choices.contains(.onlineOnly) {
-                    if options.choices.first == .onlineOnly {
-                        Button(L("仅重新准备联机版本")) {store.prepareAgain(game,choice:.onlineOnly)}
-                            .keyboardShortcut(.defaultAction)
-                    } else {
-                        Button(L("仅重新准备联机版本")) {store.prepareAgain(game,choice:.onlineOnly)}
-                    }
-                }
-                if options.choices.contains(.offlineOnly) {
-                    Button(L("仅重新准备离线版本")) {store.prepareAgain(game,choice:.offlineOnly)}
-                        .keyboardShortcut(.defaultAction)
-                }
-                Button(L("取消"),role:.cancel) {}
-            } message: {
-                Text(NextendoPreparationStatus(game:game,catalog:store.nextendoCatalogSnapshot).rebuildMessage(options))
-            }
-        }
+        .onChange(of:game.id) {managementExpanded=false;detailsExpanded=true}
         .sheet(isPresented:$store.showingRecovery,onDismiss:store.applicationSheetDismissed) {GameRecoveryView(game:game).environmentObject(store)}
         .alert(cleanKind=="sources" ? L("删除托管源文件？") : L("清理构建缓存？"),isPresented:$confirmClean) {
             Button(L("取消"),role:.cancel){}
@@ -372,59 +329,20 @@ struct GameDetail: View {
     }
 
     private var launchButton: some View {
-        let offersOffline = game.onlineReady == true && store.preferences.onlineEngineDir != nil
         let locked = store.executionBusy || !store.queue.isEmpty
-        return Group {
-            if offersOffline {
-                HStack(spacing:0) {
-                    // Balance the arrow so the launch label remains centered in the card.
-                    primaryLaunchButton(split:true)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.white)
-                    Rectangle().fill(.white.opacity(0.35)).frame(width:1,height:16)
-                        .accessibilityHidden(true)
-                    Menu {
-                        Button { store.launch(game, offline:true) } label: {
-                            Label(L("离线启动"), systemImage:"play.fill")
-                        }
-                    } label: {
-                        Color.clear.frame(width:38,height:28).contentShape(Rectangle())
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .frame(width:38)
-                    .overlay {
-                        Image(systemName:"chevron.down")
-                            .font(.system(size:11,weight:.semibold))
-                            .foregroundStyle(.white)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    .accessibilityLabel(L("启动选项"))
-                    .help(L("启动选项"))
-                    .padding(.trailing,4)
-                }
-                // Same tinted glass as the single launch button's .glassProminent style.
-                .glassEffect(.regular.tint(Brand.accent).interactive(),in:.capsule)
-                .opacity(locked ? 0.45 : 1)
-            } else {
-                primaryLaunchButton().buttonStyle(.plain).foregroundStyle(.white).frame(minHeight:29)
-                    .glassEffect(.regular.tint(Brand.accent).interactive(),in:.capsule)
-                    .opacity(locked ? 0.45 : 1)
-            }
+        return Button { store.launch(game) } label: {
+            Label(L("启动游戏"), systemImage:"play.fill")
+                .frame(maxWidth:.infinity,minHeight:29)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .glassEffect(.regular.tint(Brand.accent).interactive(),in:.capsule)
+        .opacity(locked ? 0.45 : 1)
         .controlSize(.large)
         .disabled(locked)
     }
 
-    private func primaryLaunchButton(split:Bool = false) -> some View {
-        Button { store.launch(game) } label: {
-            Label(L("启动游戏"), systemImage:"play.fill")
-                .padding(.leading,split ? 43 : 0)
-                .frame(maxWidth:.infinity,minHeight:split ? 29 : nil)
-                .contentShape(Rectangle())
-        }
-    }
     private var displayedVersion:String {
         if (game.ready==true || game.archived==true),let version=game.runtimeVersionLabel {return version}
         return game.display.isEmpty ? L("版本待识别") : game.display
@@ -450,24 +368,9 @@ struct GameDetail: View {
                     GameToolLabel(title:"在访达中查看存档",symbol:"folder",accessory:"arrow.up.forward")
                 }
                 toolDivider
-                if game.ready==true || game.preparesOnline(onlineEngineDir:store.preferences.onlineEngineDir) {
-                    if game.preparesOnline(onlineEngineDir:store.preferences.onlineEngineDir) {
-                        Button {showRebuildConfirmation()} label:{GameToolLabel(title:"重新检查并准备",symbol:"hammer",accessory:"chevron.right")}
-                            .disabled(store.executionBusy || !store.queue.isEmpty)
-                    } else {
-                        Button {store.enqueue(game)} label:{GameToolLabel(title:"重新检查并准备",symbol:"hammer",accessory:"chevron.right")}
-                            .disabled(!game.buildable)
-                    }
-                    toolDivider
-                }
-                nextendoPreparation
-                toolDivider
-                if game.canShareRuntime == true || game.sharedRuntimeRequested == true {
-                    GameToolCheckbox(title:"离线与联机共用一个运行版本",symbol:"externaldrive",isOn:Binding(
-                        get:{game.sharedRuntimeRequested ?? false},
-                        set:{store.confirmSharedRuntime(game,enabled:$0)}
-                    ),locked:store.executionBusy || !store.queue.isEmpty || game.playingFromNAS == true)
-                    .help(L("使用 Nextendo 运行版本进行两种模式的游戏。离线启动时关闭网络；不需要保留单独的离线版本。"))
+                if game.ready==true {
+                    Button {store.enqueue(game)} label:{GameToolLabel(title:"重新检查并准备",symbol:"hammer",accessory:"chevron.right")}
+                        .disabled(!game.buildable || store.executionBusy || !store.queue.isEmpty)
                     toolDivider
                 }
                 Button {store.generateIPA(game)} label:{GameToolLabel(title:"生成 IPA…",symbol:"iphone.and.arrow.forward",accessory:"chevron.right")}
@@ -480,14 +383,12 @@ struct GameDetail: View {
                     toolDivider
                 }
                 if game.ready==true {
-                    if game.sharedRuntimeRequested != true {
                     GameToolCheckbox(title:"压缩游戏资源（Zstandard）",symbol:"archivebox",isOn:Binding(
                         get:{game.assetCompressionRequested ?? false},
                         set:{store.confirmAssetCompression(game,enabled:$0)}
                     ),locked:store.executionBusy || !store.queue.isEmpty || game.playingFromNAS == true)
                     .help(L("可选。游戏运行时按需解压资源，存档单独保存。"))
                     toolDivider
-                    }
                     DisclosureGroup {
                         let settingsLocked = store.executionBusy || !store.queue.isEmpty
                         VStack(alignment:.leading,spacing:0) {
@@ -555,71 +456,6 @@ struct GameDetail: View {
         } label:{GameToolLabel(title:"管理游戏",symbol:"slider.horizontal.3")}
         .disclosureGroupStyle(GameToolDisclosureStyle()).buttonStyle(GameToolButtonStyle())
         .modifier(GameToolCardStyle())
-    }
-    private func showRebuildConfirmation() {
-        guard let check = store.checkNextendoCatalog() else {confirmRebuild=true; return}
-        let library = store.preferences.library
-        let engine = store.preferences.onlineEngineDir
-        Task {
-            await check.value
-            guard store.selectedGame == game.id, store.preferences.library == library,
-                  store.preferences.onlineEngineDir == engine else { return }
-            confirmRebuild = true
-        }
-    }
-    private var nextendoPreparation: some View {
-        let status = NextendoPreparationStatus(game:game,catalog:store.nextendoCatalogSnapshot)
-        return VStack(alignment:.leading,spacing:4) {
-            // Existing online builds use the rebuild choices in Manage Game.
-            if !game.preparesOnline(onlineEngineDir:store.preferences.onlineEngineDir) {
-                Button {store.prepareOnline(game)} label:{
-                    GameToolLabel(title:"添加 Nextendo 支持",symbol:"network",accessory:"chevron.right")
-                }
-                .disabled(!status.canPrepare || store.executionBusy || !store.queue.isEmpty)
-                .help(L("为此游戏准备 Nextendo 多人联机。复用匹配的已编译着色器，并共享现有存档。"))
-            }
-            VStack(alignment:.leading,spacing:4) {
-                Grid(alignment:.leading,horizontalSpacing:12,verticalSpacing:4) {
-                    if let engine = status.engineSummary {
-                        let help = game.nextendoEngineUpdate == nil ? "" :
-                            L("已有新版 Nextendo 引擎。重新准备联机版本即可使用。")
-                        nextendoSummaryRow("Nextendo 引擎",value:engine,help:help)
-                    }
-                    if let version = status.installedVersion {
-                        nextendoSummaryRow("已安装",value:version,support:status.installedSupport,help:status.installedVersionHelp)
-                    }
-                    if status.showsTarget {
-                        let help = status.targetVersion == nil ? L("准备期间将检查游戏版本。") : status.acceptedVersionsHelp
-                        nextendoSummaryRow("待准备",value:status.targetVersion ?? L("准备时检查"),support:status.targetSupport,help:help)
-                    }
-                }
-                if status.canRetryCatalog && store.checkingNextendoCatalog {
-                    Text(L("正在检查 Nextendo 游戏目录…"))
-                } else if let reason = status.reason {
-                    Text(reason)
-                    if status.canRetryCatalog {
-                        Button(L("重试检查目录")) { store.checkNextendoCatalog(force:true) }
-                            .buttonStyle(.borderless)
-                    }
-                }
-            }.font(.caption).foregroundStyle(.secondary).padding(.leading,42).padding(.trailing,12)
-        }
-        .onAppear {store.checkNextendoCatalog()}
-    }
-    private func nextendoSummaryRow(_ title: String, value: String,
-                                    support: NextendoPreparationStatus.VersionSupport? = nil,
-                                    help: String = "") -> some View {
-        let summary = support.map { "\(value) · \($0.label)" } ?? value
-        // Group is transparent to the grid, so both cells stay columns and share one tooltip.
-        return GridRow {
-            Group {
-                Text(L(title)).accessibilityHidden(true)
-                Text(summary)
-                    .foregroundStyle(support == .unsupported ? Color.orange : Color.primary)
-                    .accessibilityLabel(Text(verbatim:"\(L(title)) \(summary)"))
-                    .accessibilityHint(Text(help))
-            }.help(help)
-        }
     }
     private var toolDivider:some View {Divider().padding(.leading,44)}
 }
@@ -709,9 +545,6 @@ struct TasksView: View {
                         HStack(spacing:12) {
                             Text("\(i+1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width:24)
                             Text(store.games.first(where:{$0.id==id})?.name ?? id).lineLimit(1)
-                            if store.isQueuedForNextendo(id) {
-                                Label(L("准备 Nextendo 联机"),systemImage:"network").font(.caption).foregroundStyle(.secondary)
-                            }
                             Spacer()
                             Button(L("移出队列")) {store.dequeue(id)}.controlSize(.small)
                         }.padding(.vertical,4)
@@ -856,7 +689,6 @@ struct SettingsView: View {
                 }
             }
             StorageSettingsPanel()
-            NextendoPanel(model:store.nextendo)
             GlassPanel {
                 HStack {
                     Label(L("运行与构建环境"),systemImage:"cpu").font(.headline)

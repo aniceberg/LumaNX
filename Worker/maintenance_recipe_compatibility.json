@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "reason": "Exact build-45 to build-46 post-install maintenance compatibility; no producer inputs or output formats changed.",
+  "reason": "Exact compatibility for existing offline checkpoints. Removing online preparation leaves the offline producer inputs and output formats unchanged.",
   "3.14": {
     "unpack": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {
-          "build.py": "b4be7a24c3af5bf55c37d0920ce7a4378c85806d772afd079975798646c04c86",
+          "build.py": "d62010c8840317709ba057db9951b83a68a03f059d3ad910304592412f69674c",
           "dump.py": "8544b401a697ef91a2698c54f6f7847b15a055ca53a93c167cff539cc3d6d304",
           "nup.py": "a0d5e5de1b615e01f18d2f55f5abb9552c4efa6c333c804d19d6689120fda9fa"
         }
@@ -24,10 +24,10 @@
     },
     "dlc": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {
-          "build.py": "b4be7a24c3af5bf55c37d0920ce7a4378c85806d772afd079975798646c04c86",
+          "build.py": "d62010c8840317709ba057db9951b83a68a03f059d3ad910304592412f69674c",
           "dump.py": "62211e85074e8fa3f730b1f9bad1ebc124a1245a90fad1bc3e97c3cb50e476c4",
           "nup.py": "7c5977d9d7d78278002426643813ac155ec00f7cf703eab805b1cd4144268f40"
         }
@@ -44,8 +44,8 @@
     },
     "profile": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {
           "derived.py": "3c9a838c1535fc00429af41a72696e21199815483d4dd5d3d300a4a8846dec2a"
         }
@@ -60,8 +60,8 @@
     },
     "rewrite": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {}
       },
       "producer": {
@@ -72,8 +72,8 @@
     },
     "capture": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {}
       },
       "producer": {
@@ -84,8 +84,8 @@
     },
     "decode": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {}
       },
       "producer": {
@@ -96,8 +96,8 @@
     },
     "split": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {
           "derived.py": "7158b7ebb459e5a1021a19445057642c3889644fea5323de82f2eb9a1f67bda8"
         }
@@ -112,10 +112,10 @@
     },
     "shaders": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {
-          "build.py": "a2b4a1d79ea5204fe4cc90041e5f555a44695dc704bfeec72f1a12ca1ec52be9",
+          "build.py": "91b75020e8cfa83e8fecc21a9308e6abe741c0abd43f08647d9be14b63bfa6a2",
           "derived.py": "f41b95936753b6dc7e1dd0d173f79b37ebefd4a7da775423197bb6eede2b380d"
         }
       },
@@ -130,10 +130,10 @@
     },
     "host": {
       "maintenance": {
-        "common": "369455ad5cc68f698548898f0cda722306bb57f424f37dbf24205e21f9d273b0",
-        "coordinator": "1f2d51a14397a0e5f90a71790e95bebadf6172a778c6366418e9c062d2b673a2",
+        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
+        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
         "functions": {
-          "build.py": "ceb451d2924f3bf76c57c6e5eb6be58f2a353b3ff35b2587153e008c9dac47ec"
+          "build.py": "f6b5fc41beb26c4a015966a3759200725f3ecb23df2836badf6f28b420375a29"
         }
       },
       "producer": {
@@ -148,10 +148,10 @@
   "3.15": {
     "unpack": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {
-          "build.py": "0d4fe34e40b28cae5e451bb594eb5a72ba8f8264fed7c8783c190116b6633994",
+          "build.py": "f435bb597dc6a9a37918dc72624559a1ba58a136c2829abc7def6461e76d1420",
           "dump.py": "48c5ca3dfc762c8b385bc57dc63484b565d294821261b91144356ccad8609923",
           "nup.py": "3f44dcb8f2a8eb8fae0e254e73c4f5ff60bd237f90972d24b780bf8a38cb2416"
         }
@@ -168,10 +168,10 @@
     },
     "dlc": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {
-          "build.py": "0d4fe34e40b28cae5e451bb594eb5a72ba8f8264fed7c8783c190116b6633994",
+          "build.py": "f435bb597dc6a9a37918dc72624559a1ba58a136c2829abc7def6461e76d1420",
           "dump.py": "47208850e72ad21e5c65fb7239b856be271d3e050f0eec3b83adf765e853eefa",
           "nup.py": "b4252756a5ff290351fe6f16a49f129f0e6f6e173b0efa4cb66a396921a53778"
         }
@@ -188,8 +188,8 @@
     },
     "profile": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {
           "derived.py": "7f4f95c2ff37b57d82835e5dffd38d225807b03c004bbb9a9200d8ddaaafd948"
         }
@@ -204,8 +204,8 @@
     },
     "rewrite": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {}
       },
       "producer": {
@@ -216,8 +216,8 @@
     },
     "capture": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {}
       },
       "producer": {
@@ -228,8 +228,8 @@
     },
     "decode": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {}
       },
       "producer": {
@@ -240,8 +240,8 @@
     },
     "split": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {
           "derived.py": "5d9619f79261a580154f85f8075f7b0d9b3c64ef44a5cc592ea5f5d0ba0dce6a"
         }
@@ -256,10 +256,10 @@
     },
     "shaders": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {
-          "build.py": "88fb4bbe9eea873caa60f958926e62c8da452e929b162cc78df39e79accf253e",
+          "build.py": "e371b0c1cef96706a55395f3ab314ed2b009c6238317e05c66c589efc7b62e09",
           "derived.py": "83e4d66533ae3052a4485c3ad3507e8d54fbaf613a24086fe59562e26ea85ca6"
         }
       },
@@ -274,10 +274,10 @@
     },
     "host": {
       "maintenance": {
-        "common": "561df45933fcf8cdb001db73a0fb88f8868bdff980b08b9c934eae995952c74e",
-        "coordinator": "e884395b721ad93f3a1031b42ab0cce214ecfb85d2637d7966cbcdb4006bed89",
+        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
+        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
         "functions": {
-          "build.py": "d7a6c50d9ef6954ee2f6a18caaebb3398587d2abfd5170edf676366a2ec2b111"
+          "build.py": "b0cc107f0ef53240ae35db928d11abb180520e63503adcae1243c57a248a2553"
         }
       },
       "producer": {
@@ -291,11 +291,11 @@
   },
   "pipelines": {
     "macos": {
-      "maintenance": "a27a4428d5f8df786b5ada3fdc2ab7cfd3753d466f4001d4d6d2ff8830cd325e",
+      "maintenance": "4df84130f72a0f69af1532fef9497359c4639ab002c21918c1526a1f951a885a",
       "producer": "79214f97d7d694e5683e6e55b515ac129cbb6a93064bd5df22e62f2459005112"
     },
     "ios": {
-      "maintenance": "5206cb66c877e1d65fe54e3ba48927dd8ae1a2ec7673a736f5a3690d5624adff",
+      "maintenance": "089a369289c0da9284c95b87712d9cd9f6349b07bce5e01a1f6e2cb7e16fcc65",
       "producer": "fa76a82cf1687d85042c44ed9ce4be89ca57683405feff23799d4ad5c44cbcc4"
     }
   }

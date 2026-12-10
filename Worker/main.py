@@ -4,7 +4,7 @@ from pathlib import Path
 # The launcher starts Python in isolated mode; only this trusted Worker folder is added.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core import Context, Failure, Cancelled
-import asset_storage, nas_play, performance, compact_cache, shared_runtime, housekeeping, cover_art
+import asset_storage, nas_play, performance, compact_cache, housekeeping, cover_art
 import library, build, input_config, toolchain, engine, ipa, diagnostics, conversion, recovery, runtime_archive
 
 def main():
@@ -40,18 +40,14 @@ def main():
         ops['benchmarkMarker'] = performance.marker
         ops['compactCache'] = compact_cache.compact
         ops.update(storageReport=housekeeping.storage_report,storageCleanup=housekeeping.storage_cleanup,fetchCovers=cover_art.fetch,replaceCover=cover_art.replace)
-        ops['build'] = shared_runtime.build
-        ops['setSharedRuntime'] = shared_runtime.configure
         ops.update(compressAssets=asset_storage.compress,uncompressAssets=asset_storage.uncompress)
         ops.update(archiveGame=runtime_archive.archive,restoreGame=runtime_archive.restore,publishNAS=nas_play.publish,restoreNAS=nas_play.restore_local,publishNASSources=nas_play.publish_sources)
         ops.update(backupSave=recovery.backup,restoreSave=recovery.restore,listRecovery=recovery.list_recovery,activateRelease=recovery.activate)
         ops.update(convertFiles=conversion.convert,converterStatus=conversion.status,conversionKeys=conversion.import_keys)
         if request['operation'] not in ops: raise Failure('不支持的任务类型。')
         operation=request['operation']
-        if getattr(c,'engineError',None): raise c.engineError
-        if operation=='build' and request.get('network')=='nextendo':
-            from online import ensure_engine_tools
-            ensure_engine_tools(c)
+        if request.get('network') not in (None, '', 'offline'):
+            raise Failure('此版本仅支持离线运行。')
         if operation in ('installMetal','uninstallMetal','build','migrate','launch','exportIPA','convertFiles'):
             with c.toolchain_lock(exclusive=operation in ('installMetal','uninstallMetal','convertFiles')):
                 result=ops[operation](c)

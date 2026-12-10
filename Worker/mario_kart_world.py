@@ -1,4 +1,4 @@
-"""The registered Mario Kart World NUP update and Nextendo's patch-free build."""
+"""The registered Mario Kart World NUP update."""
 from core import Failure
 
 TITLE = '0400C3F00006E000'

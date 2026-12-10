@@ -448,25 +448,6 @@ def split_shaders(py, repo, roms, mains, pkg, env, logs, gp, provisional=False, 
         self.cancel_host=False;before=self.events();self.build()
         self.assertEqual(self.events()[len(before):],['host'])
 
-    def test_cancelled_nextendo_install_preserves_the_active_online_release(self):
-        self.c.r['network']='nextendo'
-        catalog={'games':[{'title_ids':[TITLE],'enabled':True,'protocol':'nex',
-                          'required_capabilities':['versions.exact.v1'],
-                          'versions':{'policy':'exact','accepted':['1.0']}}]}
-        def stage_services(c, repo, root, *args):
-            path=root/'nextendo-services'
-            path.mkdir(exist_ok=True)
-            (path/'routes.tsv').write_text('offline test fixture')
-        with patch('online.game_catalog',return_value=catalog),patch('online.toolchain'), \
-             patch('online.services',side_effect=stage_services),patch('online.variant'):
-            self.build()
-            current=self.c.library/'games'/TITLE/'nextendo/current'
-            original=current.resolve(strict=True)
-            with patch('recovery.snapshot',side_effect=Cancelled):
-                with self.assertRaises(Cancelled): self.build()
-            self.assertEqual(current.resolve(strict=True),original)
-            self.assertTrue((current/'online/routes.tsv').is_file())
-
     def test_build_reads_registered_sources_from_nas_and_preserves_runtime_when_offline(self):
         import managed_sources
         share=(self.root/'source-share').resolve()

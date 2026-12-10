@@ -281,24 +281,6 @@ def key_status(c):
     verified=status.get('verified') is True
     return {'ready':True,'entries':count,'verified':verified,'message':'已验证解密能力' if verified else '格式通过，首次导入游戏时验证解密能力'}
 
-def online_preparation(game, profile, dynamic):
-    from derived import plan
-    issues = requirements(game, profile, dynamic)
-    if not game['packages']:
-        issues = ['添加 Nextendo 支持前，请先导入此游戏的源文件。']
-    if not profile:
-        return {'issues':issues}
-    strategy = plan(game, profile, dynamic)
-    # The derived profile reads the merged game's control metadata during extraction.
-    version = (mkw.RETAIL if mkw.update_selected(game) else
-               profile['builds'].get(strategy['version'], {}).get('display') if strategy['mode'] == 'registered' else None)
-    from online import unpatched
-    patch_free = (mkw.update_selected(game) or (game['id'] != mkw.TITLE and unpatched(game['id'], version))) and not issues
-    result = {'version':version, 'issues':issues}
-    if patch_free: result['patchFree']=True
-    return result
-
-
 def catalog(c):
     from engine import inspect_source
     from offline_engine import bundled_revision, runtime_status
@@ -314,17 +296,8 @@ def catalog(c):
         __import__('storage').refresh_archive_sizes(c)
     c.begin('读取游戏库',1,1); cat=c.catalog(); ps=profiles(c.engine) if selected_engine else {}
     from incremental import pipeline_version
-    from derived import plan, supported
-    from online import select_engine, offline_runtime as online_runtime, engine_version, newer_engine
-    try:
-        online_engine = select_engine(c.r)
-        online_profiles = profiles(online_engine)
-        online_dynamic = supported(online_engine)
-        online_engine_issue = None
-    except (Failure, OSError, ValueError, IndexError) as error:
-        online_engine = None
-        online_profiles, online_dynamic = {}, False
-        online_engine_issue = str(error) if isinstance(error, Failure) else '所选联机引擎不可用，请在设置中重新选择。'
+    from derived import plan
+    from legacy_runtime import legacy_runtime, LEGACY_SHARED_SLOT
     pipeline=pipeline_version()
     for g in cat['games']:
         __import__('storage').package_contents(c,g)
@@ -337,30 +310,15 @@ def catalog(c):
         g['preparationVersion']=strategy.get('version','')
         selected=next((x for x in g['packages'] if p and f"v{x['version']}"==strategy.get('version',p.get('package')) and x['type'] in ('base','update')),None)
         if selected: g['display']=selected['display'] or p['builds'].get(strategy.get('version',p['package']),{}).get('display',strategy.get('version',''))
-        nas_online=g.get('nasRuntime',{}).get('slot')=='nextendo-shared'
-        g['onlineReady']=nas_online or any((c.library/'games'/g['id']/name/'current/online/routes.tsv').is_file() for name in ('nextendo','nextendo-shared'))
-        from shared_runtime import candidate as shared_candidate
-        g['canShareRuntime'] = shared_candidate(c,g) is not None
-        g['sharedRuntimeRequested'] = bool(g.get('sharedRuntimeRequested',False))
-        # The engine an online build was made with, and whether the selected engine is newer.
-        if g['onlineReady']:
-            built=next((read(c.library/'games'/g['id']/name/'current/manifest.json',{}).get('nextendoEngineVersion')
-                        for name in ('nextendo-shared','nextendo') if (c.library/'games'/g['id']/name/'current/manifest.json').is_file()),None)
-            if built is None and nas_online: built=g.get('nasRuntime',{}).get('nextendoEngineVersion')
-            if built: g['onlineEngineVersion']=built
-            current=engine_version(online_engine) if online_engine else None
-            if current and newer_engine(current,built): g['nextendoEngineUpdate']=current
+        legacy_nas=g.get('nasRuntime',{}).get('slot')==LEGACY_SHARED_SLOT
         g['sourcesOnNAS']=any(p.get('nasSource') for p in g['packages'])
         g['localManagedSourceSize']=sum({p['path']:p.get('size',0) for p in g['packages'] if not p.get('nasSource')}.values())
-        g['onlinePreparation'] = (online_preparation(g, online_profiles.get(g['id']), online_dynamic)
-                                  if online_engine_issue is None else {'issues':[online_engine_issue]})
         manifest=read(c.library/'games'/g['id']/'current/manifest.json',{})
         cover=c.library/'games'/g['id']/'cover.jpg'; g['cover']=str(cover) if cover.exists() else ''
-        # Without a local offline build, the online build also plays offline (see build.launch).
-        shared=None if manifest else online_runtime(c,g['id'])
+        # Older shared runtimes can still run locally without networking.
+        shared=None if manifest else legacy_runtime(c,g['id'])
         shared_manifest=read(shared/'manifest.json',{}) if shared else {}
         nas_runtime=g.get('nasRuntime',{}) if not (manifest or shared_manifest) else {}
-        g['offlineFromOnline']=bool(shared_manifest) or (bool(nas_runtime) and nas_online)
         g['playingFromNAS']=bool(nas_runtime)
         # Version and capability fields describe what an offline launch runs; only a
         # local offline build can need preparing again, so `manifest` stays offline-only.
@@ -380,7 +338,7 @@ def catalog(c):
         g['runtimeInternalVersion'] = runtime_metadata.get('internalVersion')
         g['runtimeRetailVersion'] = runtime_metadata.get('retailVersion')
         g['runtimeRetailVersionSource'] = runtime_metadata.get('retailVersionSource')
-        offline_runtime_metadata = offline_manifest or ({} if nas_online else nas_runtime) or (archive if g['archived'] else {})
+        offline_runtime_metadata = offline_manifest or ({} if legacy_nas else nas_runtime) or (archive if g['archived'] else {})
         if offline_runtime_metadata:
             g['offlineEngineStatus'] = runtime_status(offline_runtime_metadata, selected_engine, revision, notes)
         g['inputConfig']=(manifest or nas_runtime).get('inputConfig',True) if manifest or nas_runtime else bool(selected_engine and selected_engine['inputConfig'])
