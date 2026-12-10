@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "reason": "Exact compatibility for existing offline checkpoints. Removing online preparation leaves the offline producer inputs and output formats unchanged.",
+  "reason": "Exact compatibility for existing offline checkpoints. Existing entries retain their offline producer inputs and output formats. Independent NUP entries use a separate library ID and build identity.",
   "3.14": {
     "unpack": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {
-          "build.py": "d62010c8840317709ba057db9951b83a68a03f059d3ad910304592412f69674c",
+          "build.py": "bf7bbc703f30c9eda18dff62df5cf40b226830221cdc62969dc0b09e201f6799",
           "dump.py": "8544b401a697ef91a2698c54f6f7847b15a055ca53a93c167cff539cc3d6d304",
-          "nup.py": "a0d5e5de1b615e01f18d2f55f5abb9552c4efa6c333c804d19d6689120fda9fa"
+          "nup.py": "295ed52dd157cdfd050b12c00a2153d657f92c0df614d58fcac9e5da118fb409"
         }
       },
       "producer": {
@@ -24,12 +24,12 @@
     },
     "dlc": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {
-          "build.py": "d62010c8840317709ba057db9951b83a68a03f059d3ad910304592412f69674c",
+          "build.py": "bf7bbc703f30c9eda18dff62df5cf40b226830221cdc62969dc0b09e201f6799",
           "dump.py": "62211e85074e8fa3f730b1f9bad1ebc124a1245a90fad1bc3e97c3cb50e476c4",
-          "nup.py": "7c5977d9d7d78278002426643813ac155ec00f7cf703eab805b1cd4144268f40"
+          "nup.py": "4ddcaf2f4a159abd9c7f534205e277410aa9e92834a3adbd6ad4f32b04f77095"
         }
       },
       "producer": {
@@ -44,8 +44,8 @@
     },
     "profile": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {
           "derived.py": "3c9a838c1535fc00429af41a72696e21199815483d4dd5d3d300a4a8846dec2a"
         }
@@ -60,8 +60,8 @@
     },
     "rewrite": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {}
       },
       "producer": {
@@ -72,8 +72,8 @@
     },
     "capture": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {}
       },
       "producer": {
@@ -84,8 +84,8 @@
     },
     "decode": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {}
       },
       "producer": {
@@ -96,8 +96,8 @@
     },
     "split": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {
           "derived.py": "7158b7ebb459e5a1021a19445057642c3889644fea5323de82f2eb9a1f67bda8"
         }
@@ -112,8 +112,8 @@
     },
     "shaders": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {
           "build.py": "91b75020e8cfa83e8fecc21a9308e6abe741c0abd43f08647d9be14b63bfa6a2",
           "derived.py": "f41b95936753b6dc7e1dd0d173f79b37ebefd4a7da775423197bb6eede2b380d"
@@ -130,8 +130,8 @@
     },
     "host": {
       "maintenance": {
-        "common": "78d08a8f894e661fc5e0d7ec13cdade7d9ba68c08887edb8a0f0ce52a072e542",
-        "coordinator": "3abe653464e1e42af6cfca49871efca11069e74e15808dae61df202c812b6f1f",
+        "common": "748e984165c8dd3e3c46be92b9f481cce9c57a448446887d4601b379fa7e6334",
+        "coordinator": "1844c2ba63f7cd0727b28ce228fdb607141e2c73e0594aeb927e23365c751f01",
         "functions": {
           "build.py": "f6b5fc41beb26c4a015966a3759200725f3ecb23df2836badf6f28b420375a29"
         }
@@ -148,12 +148,12 @@
   "3.15": {
     "unpack": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {
-          "build.py": "f435bb597dc6a9a37918dc72624559a1ba58a136c2829abc7def6461e76d1420",
+          "build.py": "27dfd15d3224f3b803e609a7dcef848a370fe06f3e3ec88abe719f485822d15b",
           "dump.py": "48c5ca3dfc762c8b385bc57dc63484b565d294821261b91144356ccad8609923",
-          "nup.py": "3f44dcb8f2a8eb8fae0e254e73c4f5ff60bd237f90972d24b780bf8a38cb2416"
+          "nup.py": "24d2eea9325a21387c60198e2298c75cf51bec160336172013198d66e712c506"
         }
       },
       "producer": {
@@ -168,12 +168,12 @@
     },
     "dlc": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {
-          "build.py": "f435bb597dc6a9a37918dc72624559a1ba58a136c2829abc7def6461e76d1420",
+          "build.py": "27dfd15d3224f3b803e609a7dcef848a370fe06f3e3ec88abe719f485822d15b",
           "dump.py": "47208850e72ad21e5c65fb7239b856be271d3e050f0eec3b83adf765e853eefa",
-          "nup.py": "b4252756a5ff290351fe6f16a49f129f0e6f6e173b0efa4cb66a396921a53778"
+          "nup.py": "63fc0793c871f0bef6f321337155a72d079177a0273b81daa16229fe92dc7a78"
         }
       },
       "producer": {
@@ -188,8 +188,8 @@
     },
     "profile": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {
           "derived.py": "7f4f95c2ff37b57d82835e5dffd38d225807b03c004bbb9a9200d8ddaaafd948"
         }
@@ -204,8 +204,8 @@
     },
     "rewrite": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {}
       },
       "producer": {
@@ -216,8 +216,8 @@
     },
     "capture": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {}
       },
       "producer": {
@@ -228,8 +228,8 @@
     },
     "decode": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {}
       },
       "producer": {
@@ -240,8 +240,8 @@
     },
     "split": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {
           "derived.py": "5d9619f79261a580154f85f8075f7b0d9b3c64ef44a5cc592ea5f5d0ba0dce6a"
         }
@@ -256,8 +256,8 @@
     },
     "shaders": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {
           "build.py": "e371b0c1cef96706a55395f3ab314ed2b009c6238317e05c66c589efc7b62e09",
           "derived.py": "83e4d66533ae3052a4485c3ad3507e8d54fbaf613a24086fe59562e26ea85ca6"
@@ -274,8 +274,8 @@
     },
     "host": {
       "maintenance": {
-        "common": "4666b45075cdb70961b38d5c27d1061ff7dbdcc2862ca4916b894b42a0433769",
-        "coordinator": "78719814d15617b30856e6638c792909da41c7983878b7681667dd1462dc7f15",
+        "common": "2d38da2d1691f4bd34247ecd20c5841d19de6d56e851d4123ba0419baaa20c48",
+        "coordinator": "f2b8a1c8d3cb23ee503df6ad8c2483862a75a4816ea21e0d1011abc2aaa14297",
         "functions": {
           "build.py": "b0cc107f0ef53240ae35db928d11abb180520e63503adcae1243c57a248a2553"
         }
@@ -291,11 +291,11 @@
   },
   "pipelines": {
     "macos": {
-      "maintenance": "4df84130f72a0f69af1532fef9497359c4639ab002c21918c1526a1f951a885a",
+      "maintenance": "aaf9ed882a4705a608d6011b366bed656032c51cdac097fb6f1ba52ab2295307",
       "producer": "79214f97d7d694e5683e6e55b515ac129cbb6a93064bd5df22e62f2459005112"
     },
     "ios": {
-      "maintenance": "089a369289c0da9284c95b87712d9cd9f6349b07bce5e01a1f6e2cb7e16fcc65",
+      "maintenance": "550f024a7af88f9e349e6bb099becaa5f6a196d2060a05a9d7b801e348126198",
       "producer": "fa76a82cf1687d85042c44ed9ce4be89ca57683405feff23799d4ad5c44cbcc4"
     }
   }

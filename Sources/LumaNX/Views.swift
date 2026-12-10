@@ -95,11 +95,14 @@ struct ContentView: View {
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
                 } else {
                     List(selection:$store.selectedGame) {
-                        ForEach(store.games.filter {search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.id.contains(search)}) { game in
+                        ForEach(store.games.filter {search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || ($0.titleId ?? $0.id).localizedCaseInsensitiveContains(search)}) { game in
                             HStack(spacing:16) {
                                 GameCover(game:game).frame(width:76,height:76).clipShape(RoundedRectangle(cornerRadius:12)).accessibilityHidden(true).coverMenu(game)
                                 VStack(alignment:.leading,spacing:8) {
                                     Text(game.name).font(.headline).lineLimit(2)
+                                    if game.titleId != nil {
+                                        Text(L("独立安装")).font(.caption).foregroundStyle(.secondary)
+                                    }
                                     let runtime = game.runtimeVersionLabel
                                     Text(runtime.map { String(format:L("运行版本 %@"),$0) } ?? (game.display.isEmpty ? L("版本待识别") : game.display))
                                         .font(.caption).foregroundStyle(.secondary)
@@ -120,7 +123,7 @@ struct ContentView: View {
                                 Image(systemName:game.ready == true ? "checkmark.circle.fill" : "arrow.down.circle").foregroundStyle(game.ready == true ? .teal : .secondary)
                             }.padding(12).padding(.vertical,3).tag(game.id).listRowSeparator(.hidden)
                         }
-                        if !search.isEmpty && !store.games.contains(where:{ $0.name.localizedCaseInsensitiveContains(search) || $0.id.contains(search) }) {
+                        if !search.isEmpty && !store.games.contains(where:{ $0.name.localizedCaseInsensitiveContains(search) || ($0.titleId ?? $0.id).localizedCaseInsensitiveContains(search) }) {
                             ContentUnavailableView.search(text:search)
                         }
                     }.id(Localization.language).listStyle(.inset).scrollContentBackground(.hidden)
@@ -253,7 +256,7 @@ struct GameDetail: View {
                 VStack(alignment:.leading,spacing:10) {
                     // The same three rows for every game, whatever was recorded for it.
                     Grid(alignment:.leadingFirstTextBaseline,horizontalSpacing:12,verticalSpacing:8) {
-                        detailRow("标题 ID",game.id,monospaced:true)
+                        detailRow("标题 ID",game.titleId ?? game.id,monospaced:true)
                         detailRow("源文件",sourceSummary.value,help:sourceSummary.help)
                         detailRow("引擎",engineSummary.value,help:engineSummary.help)
                     }
