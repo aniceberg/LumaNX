@@ -230,7 +230,7 @@ def publish(c):
             raise Failure(CODE_ERROR)
         _space(destination, expected)
         entry.update({key: manifest[key] for key in ('internalVersion', 'retailVersion', 'retailVersionSource',
-                                                     'nextendoEngineVersion') if key in manifest})
+                                                     'nextendoEngineVersion', 'engine', 'offlineEngine') if key in manifest})
         if slot:
             entry['slot'] = slot
         previous = prior.get('id')

@@ -232,6 +232,11 @@ def prepare(c,g,target='macos'):
         env=environment(c,env)[0]
     chain_tools(c,repo,env,root)
     if online.enabled(c): online.toolchain(c,repo,env)
+    elif target == 'macos':
+        from offline_engine import bundled_revision
+        # Provenance is recorded after computing the cache key.
+        if revision := bundled_revision(c, info):
+            identity['offlineEngine'] = revision
     atomic(root/'identity.json',identity)
     spec=importlib.util.spec_from_file_location('lumanx_upstream',repo/'scripts/build_ipa_from_nsp.py'); up=importlib.util.module_from_spec(spec); spec.loader.exec_module(up)
     sys.path.insert(0,str(repo/'dm/games')); import game
@@ -365,6 +370,8 @@ def install(c,root,repo,gp,key,host,romfs,modules,shader,aoc=None,font=None,shar
         c.run([sys.executable,repo/'dm/tools/make_ext_font.py',stage/'font/nintendo_ext.ttf'],root/'logs/font.log',c.env(gp.id,root))
     manifest={'schema':1,'gameId':gp.id,'engine':read(root/'identity.json',{}).get('tools',{}).get('engine','external'),'cacheKey':key,'sourceHashes':read(root/'identity.json',{}).get('sources',[]),'chain':chain,'graphics':gp.get('graphics','nvn'),'version':gp.builds()[gp.get('package')]['display'],'inputConfig':read(root/'identity.json',{}).get('tools',{}).get('inputConfig',False),'created':time.time(),'preparationMode':'derived' if own else 'registered','pipeline':read(root/'identity.json',{}).get('pipeline')}
     manifest.update(release_version_fields(c.game()['packages'], gp.get('package'), manifest['version']))
+    if not online.enabled(c) and (revision := read(root/'identity.json',{}).get('offlineEngine')):
+        manifest['offlineEngine'] = revision
     if mkw_update:
         manifest.update(retailVersion=mkw.RETAIL,retailVersionSource='profile')
     from incremental import runtime_inventory

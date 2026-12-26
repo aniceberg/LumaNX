@@ -119,6 +119,12 @@ struct ContentView: View {
                                     }
                                 }
                                 Spacer()
+                                if game.offlineEngineStatus?.change == .update {
+                                    Image(systemName:"arrow.up.circle")
+                                        .foregroundStyle(.orange)
+                                        .accessibilityLabel(L("nxnative 引擎可更新"))
+                                        .help(L("nxnative 引擎可更新"))
+                                }
                                 Image(systemName:game.ready == true ? "checkmark.circle.fill" : "arrow.down.circle").foregroundStyle(game.ready == true ? .teal : .secondary)
                             }.padding(12).padding(.vertical,3).tag(game.id).listRowSeparator(.hidden)
                         }
@@ -166,6 +172,10 @@ struct GameDetail: View {
                 Label(L("有更新待准备"),systemImage:"arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.secondary)
                     .help(L("新增内容或引擎更新尚未准备；启动将使用上次成功版本。"))
             }
+            if game.offlineEngineStatus?.change == .update {
+                Label(L("nxnative 引擎可更新"),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
+                    .help(L("重新准备游戏即可使用新版 nxnative。当前版本仍可启动。"))
+            }
             if game.onlineReady==true, let newer=game.nextendoEngineUpdate {
                 Label(String(format:L("Nextendo 引擎可更新至 %@"),newer),systemImage:"arrow.up.circle").font(.caption).foregroundStyle(.orange)
                     .help(L("联机版本使用较旧的 Nextendo 引擎构建。请使用“重新检查并准备”更新。"))
@@ -203,6 +213,17 @@ struct GameDetail: View {
                         if game.ready==true {GameDetailField(title:"当前运行版本",value:displayedVersion)}
                         // The engine the online build was compiled with; builds from before engine versioning have none.
                         if game.onlineReady==true {GameDetailField(title:"Nextendo 引擎",value:game.onlineEngineVersion ?? L("未记录"),monospaced:game.onlineEngineVersion != nil)}
+                    }
+                    if let engine = game.offlineEngineStatus {
+                        let fullRevisions = [engine.builtRevision,engine.updateRevision].compactMap { $0 }
+                        GameDetailField(title:"nxnative",value:engine.revisionSummary,monospaced:engine.builtRevision != nil)
+                            .help(fullRevisions.joined(separator:" → "))
+                        if engine.change == .update, let highlight = engine.highlight {
+                            Text(highlight).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let comparison = engine.comparisonURL {
+                            Link(L("比较 nxnative 修订版本"), destination:comparison).font(.caption)
+                        }
                     }
                     if !(game.missing ?? []).isEmpty {
                         Label(L("准备条件未满足"),systemImage:"exclamationmark.triangle").font(.subheadline).foregroundStyle(.orange)
@@ -278,7 +299,7 @@ struct GameDetail: View {
                 }
                 Button(L("取消"),role:.cancel) {}
             } message: {
-                Text(rebuildMessage(options))
+                Text(NextendoPreparationStatus(game:game,catalog:store.nextendoCatalogSnapshot).rebuildMessage(options))
             }
         }
         .sheet(isPresented:$store.showingRecovery,onDismiss:store.applicationSheetDismissed) {GameRecoveryView(game:game).environmentObject(store)}
@@ -286,13 +307,6 @@ struct GameDetail: View {
             Button(L("取消"),role:.cancel){}
             Button(L("确认清理"),role:.destructive){store.clean(game,kind:cleanKind)}
         } message:{Text(L("仅处理托管副本；原始文件、存档和上次成功的运行版本保留。其他游戏仍在引用的共享文件会保留。"))}
-    }
-
-    private func rebuildMessage(_ options: GameRebuildOptions) -> String {
-        var lines = [L("离线版本使用内置 nxnative 引擎。联机版本使用已配置的 Nextendo 引擎。")]
-        if let issue = options.offlineIssue {lines.append(String(format:L("无法重新准备离线版本。%@"),issue))}
-        if let issue = options.onlineIssue {lines.append(String(format:L("无法重新准备联机版本。%@"),issue))}
-        return lines.joined(separator:"\n\n")
     }
 
     private var launchButton: some View {
@@ -489,24 +503,19 @@ struct GameDetail: View {
                 .help(L("为此游戏准备 Nextendo 多人联机。复用匹配的已编译着色器，并共享现有存档。"))
             }
             VStack(alignment:.leading,spacing:4) {
-                if game.onlineReady == true, let engine = game.onlineEngineVersion {
-                    Text(String(format:L("Nextendo 引擎 %@"),engine))
-                }
-                if game.onlineReady == true, let newer = game.nextendoEngineUpdate {
-                    Label(String(format:L("已有新版 Nextendo 引擎 %@。请使用“重新检查并准备”更新联机版本。"),newer),systemImage:"arrow.up.circle")
-                        .foregroundStyle(.orange)
-                }
-                if let version = status.installedVersion {
-                    Text(String(format:L("已安装版本 %@"),version))
-                    if status.installedVersionNotAccepted { Text(L("Nextendo 不支持已安装版本。")) }
-                }
-                if let target = status.targetVersion, target != status.installedVersion {
-                    Text(String(format:L("待准备版本 %@"),target))
-                } else if status.canPrepare && status.targetVersion == nil {
-                    Text(L("准备期间将检查游戏版本。"))
-                }
-                if status.showAcceptedVersions {
-                    Text(String(format:L("Nextendo 支持的版本 %@"),status.acceptedVersions.joined(separator:", ")))
+                Grid(alignment:.leading,horizontalSpacing:12,verticalSpacing:4) {
+                    if let engine = status.engineSummary {
+                        let help = game.nextendoEngineUpdate == nil ? "" :
+                            L("已有新版 Nextendo 引擎。重新准备联机版本即可使用。")
+                        nextendoSummaryRow("Nextendo 引擎",value:engine,help:help)
+                    }
+                    if let version = status.installedVersion {
+                        nextendoSummaryRow("已安装",value:version,support:status.installedSupport,help:status.installedVersionHelp)
+                    }
+                    if status.showsTarget {
+                        let help = status.targetVersion == nil ? L("准备期间将检查游戏版本。") : status.acceptedVersionsHelp
+                        nextendoSummaryRow("待准备",value:status.targetVersion ?? L("准备时检查"),support:status.targetSupport,help:help)
+                    }
                 }
                 if status.canRetryCatalog && store.checkingNextendoCatalog {
                     Text(L("正在检查 Nextendo 游戏目录…"))
@@ -520,6 +529,19 @@ struct GameDetail: View {
             }.font(.caption).foregroundStyle(.secondary).padding(.leading,42).padding(.trailing,12)
         }
         .onAppear {store.checkNextendoCatalog()}
+    }
+    private func nextendoSummaryRow(_ title: String, value: String,
+                                    support: NextendoPreparationStatus.VersionSupport? = nil,
+                                    help: String = "") -> some View {
+        let summary = support.map { "\(value) · \($0.label)" } ?? value
+        return GridRow {
+            Text(L(title)).accessibilityHidden(true).help(help)
+            Text(summary)
+                .foregroundStyle(support == .unsupported ? Color.orange : Color.primary)
+                .accessibilityLabel(Text(verbatim:"\(L(title)) \(summary)"))
+                .accessibilityHint(Text(help))
+                .help(help)
+        }
     }
     private var toolDivider:some View {Divider().padding(.leading,44)}
 }
