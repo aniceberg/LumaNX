@@ -140,8 +140,9 @@ def restore(c):
         return {'backupId':identifier,'safetyBackupId':safety['id'] if safety else None}
 
 
-def releases(c, game_id):
-    root=game_root(c,'games',game_id);folder=root/'releases'
+def releases(c, game_id, slot=None):
+    root=game_root(c,'games',game_id) if slot is None else slot
+    folder=root/'releases'
     if folder.is_symlink(): raise Failure('恢复目录包含符号链接，操作已停止。')
     current=(root/'current').resolve()
     result=[]
@@ -156,6 +157,37 @@ def releases(c, game_id):
             result.append({'id':path.name,'version':str(m.get('version','')),'engine':str(m.get('engine','')),
                            'created':m['created'],'current':path.resolve()==current})
     return sorted(result,key=lambda r:r['created'],reverse=True)
+
+
+def prune_old_releases(c, game_id, installed):
+    """Keep the newly active release, links, and any interrupted NAS publication."""
+    root = game_root(c, 'games', game_id)
+    slots = (root, root/'nextendo', root/'nextendo-shared')
+    slot = installed.parent.parent
+    folder = slot/'releases'
+    if (slot not in slots or folder.resolve() != folder or installed.is_symlink()
+            or (slot/'current').resolve() != installed):
+        raise Failure('运行版本不可用，请刷新列表后重试。')
+    with c.lock():
+        protected = {link.resolve() for directory in slots if directory.is_dir() and not directory.is_symlink()
+                     for link in directory.iterdir() if link.is_symlink()}
+        nas = c.game().get('nasRuntime') or {}
+        if (nas.get('slot') or '') == ('' if slot == root else slot.name):
+            name = nas.get('localRelease')
+            if isinstance(name, str) and Path(name).name == name:
+                protected.add(folder/name)
+        removed = 0
+        for release in releases(c, game_id, slot):
+            name = release['id']
+            if not re.fullmatch(r'(?:(?:[0-9a-f]{24}|assets)-[0-9]+|(?:restored|nas-local)-[0-9a-f]{32})', name):
+                continue
+            path = folder/name
+            if any(target.is_relative_to(path) for target in protected):
+                continue
+            c.check()
+            shutil.rmtree(path)
+            removed += 1
+        return removed
 
 
 def list_recovery(c):

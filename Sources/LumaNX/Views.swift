@@ -24,7 +24,7 @@ struct ContentView: View {
                     Label(store.executionBusy ? L("任务进行中") : L("本地运行"),systemImage:store.executionBusy ? "circle.dotted" : "checkmark.shield")
                     NextendoLibraryStatus(model:store.nextendo)
                     Text(L("游戏与密钥由玩家自行导入")).font(.caption).foregroundStyle(.secondary)
-                    Text("LumaNX · " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.2.7")).font(.caption2).foregroundStyle(.tertiary)
+                    AppUpdateFooter(updater:store.appUpdater)
                 }.font(.caption).padding(12).frame(maxWidth:.infinity,alignment:.leading).glassSurface(16).padding(.bottom,16)
             }.padding(.horizontal,12).navigationSplitViewColumnWidth(min:205,ideal:225,max:270)
         } detail: {
@@ -763,6 +763,10 @@ struct SettingsView: View {
                     }
                     Divider()
                     Toggle(L("导入后自动准备支持的游戏"),isOn:Binding(get:{store.prepareAfterImport},set:{store.prepareAfterImport=$0})).toggleStyle(.switch).controlSize(.small)
+                    Toggle(L("重新准备成功后删除旧构建"),
+                           isOn:Binding(get:{store.removeOldBuildsAfterRebuild},set:{store.removeOldBuildsAfterRebuild=$0}))
+                        .toggleStyle(.switch).controlSize(.small)
+                        .help(L("仅删除被本次重新准备替换的运行版本。若要保留旧版本以便回退，请关闭此选项。"))
                 }
             }
             NextendoPanel(model:store.nextendo)

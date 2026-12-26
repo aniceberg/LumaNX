@@ -631,7 +631,19 @@ def build(c,target='macos'):
                 ms.record(c);return {'path':str(current.resolve()),'cacheKey':key,'version':read(current/'manifest.json')['version']}
         from derived import romfs_source
         result=install(c,root,repo,gp,key,root/'tools/dmhost',romfs_source(selected),patched,sh if gp.get('graphics','nvn') in ('vulkan','gl') else sh/'cache',aoc,shared=shared)
-        ms.record(c);return result
+        ms.record(c)
+        if (c.r.get('removeOldBuildsAfterRebuild', True) is True and (installed := result.get('path'))
+                and not any(d.get('code')=='shader_partial' for d in c.job.get('diagnostics',[]))):
+            from recovery import prune_old_releases
+            try:
+                result['oldBuildsRemoved'] = prune_old_releases(c, g['id'], Path(installed))
+            except Cancelled:
+                pass  # The replacement was already installed.
+            except (Failure, OSError) as error:
+                from diagnostics import make
+                c.report(make(c, 'old_build_cleanup_failed', '新版本已安装，但未能清理所有旧构建。',
+                              '检查游戏库的访问权限后，可在下次重新准备时清理。', detail=error, severity='warning'))
+        return result
 
 def migrate(c):
     with c.lock('execution'):
